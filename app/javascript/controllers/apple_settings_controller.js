@@ -1,7 +1,15 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["deliverySelect", "ownShowOnly", "mappedOnly", "connectedOnly", "mappedLink", "deliverySettings"]
+  static targets = [
+    "deliverySelect",
+    "mappedSelect",
+    "ownShowOnly",
+    "mappedOnly",
+    "connectedOnly",
+    "mappedLink",
+    "deliverySettings",
+  ]
 
   static values = { private: Boolean, deliveryWas: String }
 
@@ -9,18 +17,22 @@ export default class extends Controller {
     this.sync()
   }
 
-  // The delivery select holds the config's target: blank for none, "own" for
-  // this feed's own show, or a public feed's binding id. Only public feed
-  // options carry a feed URL.
+  // TODO-SVEVANGCLAUDE: delivery select picks the route, mapped select the public feed's binding id
   sync() {
-    // The default feed has no delivery section, so no delivery to choose.
-    const option = this.hasDeliverySelectTarget ? this.deliverySelectTarget.selectedOptions[0] : null
-    const delivery = option ? option.value : ""
+    // TODO-SVEVANGCLAUDE: default feed has no delivery select
+    const route = this.hasDeliverySelectTarget ? this.deliverySelectTarget.value : ""
+    const mapped = route === "mapped" && this.hasMappedSelectTarget
+    const option = mapped ? this.mappedSelectTarget.selectedOptions[0] : null
+    const delivery = mapped ? option.value : route
     const feedUrl = option?.dataset.feedUrl
-    const disconnects = this.disconnects(option, delivery)
+    const disconnects = this.disconnects(delivery)
+
+    if (this.hasMappedSelectTarget) {
+      this.mappedSelectTarget.disabled = !mapped
+    }
 
     this.ownShowOnlyTargets.forEach((el) => el.classList.toggle("d-none", delivery !== "own"))
-    this.mappedOnlyTargets.forEach((el) => el.classList.toggle("d-none", !feedUrl))
+    this.mappedOnlyTargets.forEach((el) => el.classList.toggle("d-none", !mapped))
     this.connectedOnlyTargets.forEach((el) => el.classList.toggle("d-none", disconnects))
     this.deliverySettingsTargets.forEach((el) => el.classList.toggle("d-none", delivery === ""))
 
@@ -32,8 +44,8 @@ export default class extends Controller {
   // Mirrors Apple::FeedSettings#disconnects?: saving any delivery but this
   // feed's own show removes its connection, except a public feed that stays
   // without delivery.
-  disconnects(option, delivery) {
-    if (!option || delivery === "own") return false
+  disconnects(delivery) {
+    if (!this.hasDeliverySelectTarget || delivery === "own") return false
 
     return this.privateValue || delivery !== "" || delivery !== this.deliveryWasValue
   }

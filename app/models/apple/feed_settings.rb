@@ -38,6 +38,7 @@ module Apple
     include ActiveModel::Model
 
     OWN = "own"
+    MAPPED = "mapped"
     ATTRIBUTES = %i[delivery connection publish_enabled sync_blocks_rss hls_enabled].freeze
     BOOLEANS = %i[publish_enabled sync_blocks_rss hls_enabled].freeze
 
@@ -123,7 +124,7 @@ module Apple
     def route
       return "none" if delivery.blank?
 
-      own_show? ? "own" : "mapped"
+      own_show? ? OWN : MAPPED
     end
 
     # Whether this delivery clears the feed's connection to its Apple show,

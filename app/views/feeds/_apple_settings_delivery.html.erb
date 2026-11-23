@@ -1,5 +1,8 @@
 <% mapped_binding = settings.mapped_binding %>
 <% options = apple_delivery_options(settings) %>
+<% mapped_options = apple_mapped_delivery_options(settings) %>
+<% mapped_route = settings.route == Apple::FeedSettings::MAPPED %>
+<% route_value = settings.delivering? ? settings.route : "" %>
 <% delivery_data = {apple_settings_target: "deliverySelect", action: "apple-settings#sync"} %>
 <% if settings.confirm_leaving_own_show? %>
   <% delivery_data.merge!(confirm_field_target: "field", confirm_with: t("feeds.form_apple_settings.confirm_leave_own_show")) %>
@@ -11,10 +14,22 @@
 <% end %>
 
 <div class="form-floating input-group mb-3">
-  <%= apple.select :delivery, options, {}, data: delivery_data %>
+  <%= apple.select :delivery, options, {selected: route_value}, data: delivery_data %>
   <%= apple.label :delivery %>
   <%= field_help_text t("feeds.form_apple_settings.help.delivery") %>
 </div>
+
+<%# TODO-SVEVANGCLAUDE: shares the delivery name, so its binding id overrides "mapped" while enabled %>
+<% if mapped_options.any? %>
+  <% mapped_id = apple.field_id(:delivery, :mapped) %>
+  <div class="form-floating input-group mb-3 <%= "d-none" unless mapped_route %>" data-apple-settings-target="mappedOnly">
+    <%= apple.select :delivery, mapped_options, {selected: mapped_binding&.id.to_s},
+          id: mapped_id, disabled: !mapped_route,
+          data: {apple_settings_target: "mappedSelect", action: "apple-settings#sync"} %>
+    <%= apple.label :delivery, t("feeds.form_apple_settings.mapped_delivery"), for: mapped_id %>
+    <%= field_help_text t("feeds.form_apple_settings.help.mapped_delivery") %>
+  </div>
+<% end %>
 
 <p class="small mb-3 <%= "d-none" unless mapped_binding %>" data-apple-settings-target="mappedOnly">
   <%= link_to (mapped_binding ? podcast_feed_path(feed.podcast, mapped_binding.feed) : "#"),

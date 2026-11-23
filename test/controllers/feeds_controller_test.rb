@@ -559,8 +559,39 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     get podcast_feed_url(podcast, private_feed)
 
     assert_response :success
-    assert_select "select[name='feed[apple_settings][delivery]'] option[selected][value='#{binding.id}']", text: "#{feed.label}'s Apple show (show-1)"
+    assert_select "select[name='feed[apple_settings][delivery]'] option[selected][value='#{binding.id}']", text: "#{feed.label} (show-1)"
     assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) a[href='#{podcast_feed_path(podcast, feed)}'][data-apple-settings-target='mappedLink']", text: /#{I18n.t("feeds.form_apple_settings.view_mapped_feed")}/
+    assert_select "select[data-apple-settings-target='deliverySelect'] option[selected][value='mapped']", text: I18n.t("feeds.form_apple_settings.deliveries.mapped_route")
+    assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) select[data-apple-settings-target='mappedSelect']:not([disabled])"
+  end
+
+  test "reveals the public feed select only for a mapped delivery" do
+    create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1")
+
+    get podcast_feed_url(podcast, private_feed)
+
+    assert_response :success
+    assert_select "select[data-apple-settings-target='deliverySelect'] option[selected][value='']"
+    assert_select "select[data-apple-settings-target='deliverySelect'] option[value='mapped']", count: 1
+    assert_select "[data-apple-settings-target='mappedOnly'].d-none select[data-apple-settings-target='mappedSelect'][disabled]"
+  end
+
+  test "omits the public feed step when no public feed has a show" do
+    get podcast_feed_url(podcast, private_feed)
+
+    assert_response :success
+    assert_select "select[data-apple-settings-target='deliverySelect'] option[value='mapped']", count: 0
+    assert_select "select[data-apple-settings-target='mappedSelect']", count: 0
+  end
+
+  test "saves the public feed chosen in the second delivery select" do
+    binding = create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1")
+    key = CGI.escape("feed[apple_settings][delivery]")
+
+    patch podcast_feed_url(podcast, private_feed), params: "#{key}=mapped&#{key}=#{binding.id}"
+
+    assert_redirected_to podcast_feed_url(podcast, private_feed)
+    assert_equal binding, private_feed.reload.delegated_delivery_config.show_feed_binding
   end
 
   test "keeps a mapping to a feed that is no longer available for delivery" do
@@ -687,8 +718,9 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     assert_select "select[name='feed[audio_bitrate]'] option[selected][value='96']"
     assert_select "select[name='feed[audio_channel]'] option[selected][value='1']"
     assert_select "select[name='feed[audio_sample]'] option[selected][value='44100']"
-    assert_select "select[name='feed[apple_settings][delivery]'] option[selected][value='#{binding.id}']", text: "#{feed.label}'s Apple show (show-1)"
-    assert_select "select[name='feed[apple_settings][delivery]'] option", count: 2
+    assert_select "select[name='feed[apple_settings][delivery]'] option[selected][value='#{binding.id}']", text: "#{feed.label} (show-1)"
+    assert_select "select[data-apple-settings-target='deliverySelect'] option", count: 2
+    assert_select "select[data-apple-settings-target='mappedSelect'] option", count: 1
     assert_select "select[name='feed[apple_settings][delivery]'] option[value='own']", count: 0
     assert_select "select[name='feed[apple_settings][connection]']", count: 0
     assert_select "input[name='feed[apple_verify_token]']", count: 1
