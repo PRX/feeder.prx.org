@@ -142,6 +142,24 @@ describe Apple::FeedSettings do
       assert settings.publish_enabled_changed?
       refute settings.delivery_changed?
     end
+
+    it "tracks delivery_route changes separately from switching mapped feeds" do
+      other_feed = create(:public_feed, podcast: podcast)
+      other_binding = create(:apple_show_feed_binding, feed: other_feed, apple_show_id: "show-2")
+      create(:delegated_delivery_config, feed: delivery_feed, show_feed_binding: binding)
+      delivery_feed.reload
+
+      switched_feed = Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id.to_s)
+      assert_equal Apple::FeedSettings::MAPPED, switched_feed.delivery_route
+      assert_equal Apple::FeedSettings::MAPPED, switched_feed.delivery_route_was
+      refute switched_feed.delivery_route_changed?
+      assert switched_feed.delivery_changed?
+
+      cleared = Apple::FeedSettings.new(delivery_feed, delivery: "")
+      assert_equal "", cleared.delivery_route
+      assert_equal Apple::FeedSettings::MAPPED, cleared.delivery_route_was
+      assert cleared.delivery_route_changed?
+    end
   end
 
   describe "#mapped_binding" do

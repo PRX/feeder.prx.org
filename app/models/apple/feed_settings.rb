@@ -60,7 +60,7 @@ module Apple
     end
 
     def error_message_aliases
-      {}
+      {"delivery_route" => "delivery"}
     end
 
     ATTRIBUTES.each do |name|
@@ -125,6 +125,20 @@ module Apple
       return "none" if delivery.blank?
 
       own_show? ? OWN : MAPPED
+    end
+
+    def delivery_route
+      delivering? ? route : ""
+    end
+
+    def delivery_route_was
+      return "" if delivery_was.blank?
+
+      (delivery_was == OWN) ? OWN : MAPPED
+    end
+
+    def delivery_route_changed?
+      submitted?(:delivery) && delivery_route != delivery_route_was
     end
 
     # Whether this delivery clears the feed's connection to its Apple show,

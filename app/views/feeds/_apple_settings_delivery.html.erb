@@ -2,7 +2,6 @@
 <% options = apple_delivery_options(settings) %>
 <% mapped_options = apple_mapped_delivery_options(settings) %>
 <% mapped_route = settings.route == Apple::FeedSettings::MAPPED %>
-<% route_value = settings.delivering? ? settings.route : "" %>
 <% delivery_data = {apple_settings_target: "deliverySelect", action: "apple-settings#sync"} %>
 <% if settings.confirm_leaving_own_show? %>
   <% delivery_data.merge!(confirm_field_target: "field", confirm_with: t("feeds.form_apple_settings.confirm_leave_own_show")) %>
@@ -14,7 +13,8 @@
 <% end %>
 
 <div class="form-floating input-group mb-3">
-  <%= apple.select :delivery, options, {selected: route_value}, data: delivery_data %>
+  <%= apple.select :delivery_route, options, {},
+        name: apple.field_name(:delivery), id: apple.field_id(:delivery), data: delivery_data %>
   <%= apple.label :delivery %>
   <%= field_help_text t("feeds.form_apple_settings.help.delivery") %>
 </div>

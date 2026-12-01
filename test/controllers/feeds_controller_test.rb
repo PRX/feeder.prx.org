@@ -561,8 +561,23 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "select[name='feed[apple_settings][delivery]'] option[selected][value='#{binding.id}']", text: "#{feed.label} (show-1)"
     assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) a[href='#{podcast_feed_path(podcast, feed)}'][data-apple-settings-target='mappedLink']", text: /#{I18n.t("feeds.form_apple_settings.view_mapped_feed")}/
-    assert_select "select[data-apple-settings-target='deliverySelect'] option[selected][value='mapped']", text: I18n.t("feeds.form_apple_settings.deliveries.mapped_route")
-    assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) select[data-apple-settings-target='mappedSelect']:not([disabled])"
+    assert_select "select[data-apple-settings-target='deliverySelect'][data-value-was='mapped'] option[selected][value='mapped']", text: I18n.t("feeds.form_apple_settings.deliveries.mapped_route")
+    assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) select[data-apple-settings-target='mappedSelect'][data-value-was='#{binding.id}']:not([disabled])"
+  end
+
+  test "tracks unsaved route and public feed changes independently" do
+    binding = create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1")
+    other_feed = create(:feed, podcast: podcast, private: false)
+    other_binding = create(:apple_show_feed_binding, feed: other_feed, apple_show_id: "show-2")
+    create(:delegated_delivery_config, feed: private_feed, show_feed_binding: binding)
+
+    patch podcast_feed_url(podcast, private_feed), params: {
+      feed: {slug: feed.slug, apple_settings: {delivery: other_binding.id}}
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "select[data-apple-settings-target='deliverySelect'][data-value-was='mapped']:not(.is-changed)"
+    assert_select "select[data-apple-settings-target='mappedSelect'][data-value-was='#{binding.id}'].is-changed"
   end
 
   test "keeps the public feed select disabled when the feed cannot be edited" do

@@ -30,6 +30,9 @@ export default class extends Controller {
     if (this.hasMappedSelectTarget) {
       const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
       this.mappedSelectTarget.disabled = !mapped || readOnly
+      const valueWas = this.mappedSelectTarget.dataset.valueWas
+      const mappedChanged = mapped && valueWas !== undefined && valueWas !== this.mappedSelectTarget.value
+      this.mappedSelectTarget.classList.toggle("is-changed", mappedChanged)
     }
 
     this.ownShowOnlyTargets.forEach((el) => el.classList.toggle("d-none", delivery !== "own"))
