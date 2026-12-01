@@ -122,13 +122,14 @@ module Apple
     end
 
     def route
-      return "none" if delivery.blank?
+      return OWN if own_show?
+      return MAPPED if mapped_binding
 
-      own_show? ? OWN : MAPPED
+      "none"
     end
 
     def delivery_route
-      delivering? ? route : ""
+      (route == "none") ? "" : route
     end
 
     def delivery_route_was
@@ -139,6 +140,18 @@ module Apple
 
     def delivery_route_changed?
       submitted?(:delivery) && delivery_route != delivery_route_was
+    end
+
+    def mapped_delivery
+      mapped_binding&.id.to_s
+    end
+
+    def mapped_delivery_was
+      (delivery_route_was == MAPPED) ? delivery_was : ""
+    end
+
+    def mapped_delivery_changed?
+      submitted?(:delivery) && mapped_binding.present? && mapped_delivery != mapped_delivery_was
     end
 
     # Whether this delivery clears the feed's connection to its Apple show,

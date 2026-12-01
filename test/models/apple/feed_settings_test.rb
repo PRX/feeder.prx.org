@@ -167,7 +167,10 @@ describe Apple::FeedSettings do
       other_binding = create(:apple_show_feed_binding, apple_show_id: "other-show")
       delivery_feed = create(:private_feed, podcast: podcast)
 
-      assert_nil Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id).mapped_binding
+      settings = Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id)
+      assert_nil settings.mapped_binding
+      assert_equal "none", settings.route
+      assert_equal "", settings.delivery_route
     end
 
     it "ignores a private feed's binding" do
