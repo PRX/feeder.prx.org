@@ -19,7 +19,7 @@
   <%= field_help_text t("feeds.form_apple_settings.help.delivery") %>
 </div>
 
-<%# TODO-SVEVANGCLAUDE: shares the delivery name, so its binding id overrides "mapped" while enabled %>
+<%# Uses the same delivery field name so its binding id overrides "mapped" when enabled. %>
 <% if mapped_options.any? %>
   <% mapped_id = apple.field_id(:delivery, :mapped) %>
   <div class="form-floating input-group mb-3 <%= "d-none" unless mapped_route %>" data-apple-settings-target="mappedOnly">

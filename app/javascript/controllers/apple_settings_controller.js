@@ -17,9 +17,10 @@ export default class extends Controller {
     this.sync()
   }
 
-  // TODO-SVEVANGCLAUDE: delivery select picks the route, mapped select the public feed's binding id
+  // The delivery select picks the route (blank, "own", or "mapped"); when
+  // mapped, the second select holds the public feed's binding id and URL.
   sync() {
-    // TODO-SVEVANGCLAUDE: default feed has no delivery select
+    // The default feed has no delivery section, so no delivery to choose.
     const route = this.hasDeliverySelectTarget ? this.deliverySelectTarget.value : ""
     const mapped = route === "mapped" && this.hasMappedSelectTarget
     const option = mapped ? this.mappedSelectTarget.selectedOptions[0] : null
