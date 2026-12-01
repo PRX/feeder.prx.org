@@ -565,6 +565,17 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) select[data-apple-settings-target='mappedSelect']:not([disabled])"
   end
 
+  test "keeps the public feed select disabled when the feed cannot be edited" do
+    binding = create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1")
+    create(:delegated_delivery_config, feed: locked_feed, show_feed_binding: binding)
+
+    get podcast_feed_url(podcast, locked_feed)
+
+    assert_response :success
+    assert_select "select[data-apple-settings-target='deliverySelect'][disabled]"
+    assert_select "[data-apple-settings-target='mappedOnly']:not(.d-none) select[data-apple-settings-target='mappedSelect'][disabled]"
+  end
+
   test "reveals the public feed select only for a mapped delivery" do
     create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1")
 

@@ -28,7 +28,8 @@ export default class extends Controller {
     const disconnects = this.disconnects(delivery)
 
     if (this.hasMappedSelectTarget) {
-      this.mappedSelectTarget.disabled = !mapped
+      const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
+      this.mappedSelectTarget.disabled = !mapped || readOnly
     }
 
     this.ownShowOnlyTargets.forEach((el) => el.classList.toggle("d-none", delivery !== "own"))

@@ -24,7 +24,7 @@
   <% mapped_id = apple.field_id(:delivery, :mapped) %>
   <div class="form-floating input-group mb-3 <%= "d-none" unless mapped_route %>" data-apple-settings-target="mappedOnly">
     <%= apple.select :delivery, mapped_options, {selected: mapped_binding&.id.to_s},
-          id: mapped_id, disabled: !mapped_route,
+          id: mapped_id, disabled: !mapped_route || apple.disabled?,
           data: {apple_settings_target: "mappedSelect", action: "apple-settings#sync"} %>
     <%= apple.label :delivery, t("feeds.form_apple_settings.mapped_delivery"), for: mapped_id %>
     <%= field_help_text t("feeds.form_apple_settings.help.mapped_delivery") %>
