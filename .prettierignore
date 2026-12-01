@@ -4,6 +4,9 @@ build
 coverage
 tmp
 
+# Ignore shared stylesheets
+app/assets/stylesheets/shared-styles
+
 # Ignore vendor'd libraries
 vendor
 
