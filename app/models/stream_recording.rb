@@ -33,7 +33,7 @@ class StreamRecording < ApplicationRecord
   end
 
   def config
-    attrs = slice(%i[id podcast_id url start_date end_date record_days record_hours]).compact
+    attrs = slice(%i[id podcast_id url url_type start_date end_date record_days record_hours]).compact
     attrs[:callback] = PorterUtils.callback_sqs
 
     # use canonical timezones, rather than activesupport human-readable names
