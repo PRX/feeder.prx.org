@@ -1,16 +1,16 @@
 require "test_helper"
 
-describe HttpHeadValidator do
-  class TestModel
-    include ActiveModel::Model
-    attr_accessor :url
-    validates :url, presence: true, http_url: true, http_head: /audio\/.+/
-    def new_record?
-      true
-    end
+class HttpHeadValidatorModel
+  include ActiveModel::Model
+  attr_accessor :url
+  validates :url, presence: true, http_url: true, http_head: /audio\/.+/
+  def new_record?
+    true
   end
+end
 
-  let(:rec) { TestModel.new }
+describe HttpHeadValidator do
+  let(:rec) { HttpHeadValidatorModel.new }
 
   around do |test|
     HttpHeadValidator.stub(:skip_validation?, false) { test.call }
