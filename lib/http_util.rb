@@ -30,7 +30,7 @@ module HttpUtil
         end
       end
     end
-  rescue URI::InvalidURIError, Socket::ResolutionError, Net::ReadTimeout => err
+  rescue URI::InvalidURIError, Socket::ResolutionError, Net::ReadTimeout
     nil
   end
 

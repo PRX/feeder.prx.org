@@ -5,7 +5,7 @@ class StreamRecording < ApplicationRecord
 
   enum :status, %w[enabled disabled paused].to_enum_h, prefix: true
   enum :create_as, %w[clips].to_enum_h, prefix: true
-  enum :url_type, %w[stream static].to_enum_h, prefix: true
+  enum :url_type, %w[icecast static unknown].to_enum_h, prefix: true
 
   serialize :record_days, coder: JSON
   serialize :record_hours, coder: JSON

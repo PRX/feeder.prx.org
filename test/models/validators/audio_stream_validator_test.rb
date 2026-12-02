@@ -41,11 +41,26 @@ describe AudioStreamValidator do
     stream.url = "http://some.where/1"
     stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac"})
     assert stream.valid?
-    assert_equal "stream", stream.url_type
+    assert_equal "unknown", stream.url_type
 
     stream.url = "http://some.where/2"
-    stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac", content_range: "bytes 0-1/3041906"})
+    stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac", content_range: "bytes 0-1/2"})
     assert stream.valid?
     assert_equal "static", stream.url_type
+
+    stream.url = "http://some.where/3.m3u8"
+    stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac", content_range: "bytes 0-1/2"})
+    assert stream.valid?
+    assert_equal "unknown", stream.url_type
+
+    stream.url = "http://some.where/4"
+    stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac", server: "Icecast 1.2.3"})
+    assert stream.valid?
+    assert_equal "icecast", stream.url_type
+
+    stream.url = "http://some.where/5"
+    stub_request(:get, stream.url).to_return(status: 200, headers: {content_type: "audio/aac", icy_name: "whatev"})
+    assert stream.valid?
+    assert_equal "icecast", stream.url_type
   end
 end
