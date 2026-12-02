@@ -13,7 +13,7 @@ module HttpUtil
     http.use_ssl = true if uri.scheme == "https"
     http.open_timeout = timeout
     http.read_timeout = timeout
-    # http.max_retries = 0
+    http.max_retries = 0
 
     req = type.new(uri)
     req["User-Agent"] = user_agent
