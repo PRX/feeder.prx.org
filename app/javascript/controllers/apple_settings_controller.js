@@ -22,36 +22,50 @@ export default class extends Controller {
   sync() {
     // The default feed has no delivery section, so no delivery to choose.
     const route = this.hasDeliverySelectTarget ? this.deliverySelectTarget.value : ""
-    const mapped = route === "mapped" && this.hasMappedSelectTarget
-    const option = mapped ? this.mappedSelectTarget.selectedOptions[0] : null
-    const delivery = mapped ? option.value : route
-    const feedUrl = option?.dataset.feedUrl
-    const disconnects = this.disconnects(delivery)
+    const isMapped = route === "mapped" && this.hasMappedSelectTarget
+    const delivery = isMapped ? this.mappedSelectTarget.value : route
 
-    if (this.hasMappedSelectTarget) {
-      const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
-      this.mappedSelectTarget.disabled = !mapped || readOnly
-      const valueWas = this.mappedSelectTarget.dataset.valueWas
-      const mappedChanged = mapped && valueWas !== undefined && valueWas !== this.mappedSelectTarget.value
-      this.mappedSelectTarget.classList.toggle("is-changed", mappedChanged)
-    }
+    this.syncMappedSelect(isMapped)
+    this.syncMappedLink(isMapped)
 
-    this.ownShowOnlyTargets.forEach((el) => el.classList.toggle("d-none", delivery !== "own"))
-    this.mappedOnlyTargets.forEach((el) => el.classList.toggle("d-none", !mapped))
-    this.connectedOnlyTargets.forEach((el) => el.classList.toggle("d-none", disconnects))
-    this.deliverySettingsTargets.forEach((el) => el.classList.toggle("d-none", delivery === ""))
+    this.setVisible(this.ownShowOnlyTargets, delivery === "own")
+    this.setVisible(this.mappedOnlyTargets, isMapped)
+    this.setVisible(this.connectedOnlyTargets, !this.disconnects(delivery))
+    this.setVisible(this.deliverySettingsTargets, delivery !== "")
+  }
 
-    if (this.hasMappedLinkTarget) {
-      this.mappedLinkTarget.href = feedUrl || "#"
-    }
+  syncMappedSelect(isMapped) {
+    if (!this.hasMappedSelectTarget) return
+
+    const select = this.mappedSelectTarget
+    const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
+    select.disabled = !isMapped || readOnly
+
+    const valueWas = select.dataset.valueWas
+    const changed = isMapped && valueWas !== undefined && valueWas !== select.value
+    select.classList.toggle("is-changed", changed)
+  }
+
+  syncMappedLink(isMapped) {
+    if (!this.hasMappedLinkTarget) return
+
+    const mappedOption = isMapped ? this.mappedSelectTarget.selectedOptions[0] : null
+    this.mappedLinkTarget.href = mappedOption?.dataset.feedUrl || "#"
+  }
+
+  setVisible(elements, visible) {
+    elements.forEach((el) => el.classList.toggle("d-none", !visible))
   }
 
   // Mirrors Apple::FeedSettings#disconnects?: saving any delivery but this
   // feed's own show removes its connection, except a public feed that stays
   // without delivery.
   disconnects(delivery) {
-    if (!this.hasDeliverySelectTarget || delivery === "own") return false
+    const deliverable = this.hasDeliverySelectTarget
+    const ownShow = delivery === "own"
+    const delivering = delivery !== ""
+    const changed = delivery !== this.deliveryWasValue
 
-    return this.privateValue || delivery !== "" || delivery !== this.deliveryWasValue
+    return deliverable && !ownShow && (this.privateValue || delivering || changed)
   }
 }
