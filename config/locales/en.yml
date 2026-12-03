@@ -348,7 +348,7 @@ en:
         stream_recording:
           attributes:
             url:
-              invalid_content_type: Not an audio stream
+              not_audio: Not an audio stream
               unreachable: Unreachable stream url
   # form/model helpers
   helpers:
@@ -665,6 +665,11 @@ en:
           paused: Paused
         time_zone: Time Zone
         url: Stream URL
+        url_type: Stream Type
+        url_types:
+          icecast: Icecast
+          static: Static File
+          unknown: Unknown
       transcript:
         formats:
           text: Plain Text

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_11_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_161421) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -545,6 +545,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_11_000001) do
     t.string "time_zone"
     t.datetime "updated_at", null: false
     t.string "url"
+    t.string "url_type"
     t.index ["podcast_id"], name: "index_stream_recordings_on_podcast_id"
   end
 
