@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_161421) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -564,6 +564,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_161421) do
     t.string "original_url"
     t.decimal "sample_rate"
     t.datetime "start_at", precision: nil
+    t.boolean "static", default: false
     t.string "status"
     t.bigint "stream_recording_id"
     t.datetime "updated_at", null: false
