@@ -72,4 +72,8 @@ class StreamRecording < ApplicationRecord
       super(hours)
     end
   end
+
+  def static?
+    url_type == "static"
+  end
 end
