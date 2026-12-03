@@ -121,21 +121,21 @@ module Apple
       delivery == OWN
     end
 
-    def route
+    # The form splits :delivery into two selects (route + public feed) that
+    # submit the same param. FeederFormBuilder reads these methods for selected
+    # values, data-value-was, and .is-changed.
+    def delivery_route
       return OWN if own_show?
       return MAPPED if mapped_binding
 
-      "none"
-    end
-
-    def delivery_route
-      (route == "none") ? "" : route
+      ""
     end
 
     def delivery_route_was
-      return "" if delivery_was.blank?
-
-      (delivery_was == OWN) ? OWN : MAPPED
+      case delivery_was
+      when "", OWN then delivery_was
+      else MAPPED
+      end
     end
 
     def delivery_route_changed?
@@ -151,7 +151,7 @@ module Apple
     end
 
     def mapped_delivery_changed?
-      submitted?(:delivery) && mapped_binding.present? && mapped_delivery != mapped_delivery_was
+      submitted?(:delivery) && mapped_delivery.present? && mapped_delivery != mapped_delivery_was
     end
 
     # Whether this delivery clears the feed's connection to its Apple show,

@@ -123,7 +123,7 @@ describe Apple::FeedSettings do
       create(:delegated_delivery_config, feed: delivery_feed, show_feed_binding: binding)
       settings = Apple::FeedSettings.new(delivery_feed.reload)
       assert_equal binding.id.to_s, settings.delivery
-      assert_equal "mapped", settings.route
+      assert_equal Apple::FeedSettings::MAPPED, settings.delivery_route
       assert_equal binding, settings.mapped_binding
     end
 
@@ -132,7 +132,7 @@ describe Apple::FeedSettings do
 
       settings = Apple::FeedSettings.new(delivery_feed.reload)
       assert_equal Apple::FeedSettings::OWN, settings.delivery
-      assert_equal "own", settings.route
+      assert_equal Apple::FeedSettings::OWN, settings.delivery_route
     end
 
     it "reports only submitted values as changed" do
@@ -169,7 +169,6 @@ describe Apple::FeedSettings do
 
       settings = Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id)
       assert_nil settings.mapped_binding
-      assert_equal "none", settings.route
       assert_equal "", settings.delivery_route
     end
 

@@ -1,7 +1,7 @@
 <% mapped_binding = settings.mapped_binding %>
 <% options = apple_delivery_options(settings) %>
 <% mapped_options = apple_mapped_delivery_options(settings) %>
-<% mapped_route = settings.route == Apple::FeedSettings::MAPPED %>
+<% mapped_route = mapped_binding.present? %>
 <% delivery_data = {apple_settings_target: "deliverySelect", action: "apple-settings#sync"} %>
 <% if settings.confirm_leaving_own_show? %>
   <% delivery_data.merge!(confirm_field_target: "field", confirm_with: t("feeds.form_apple_settings.confirm_leave_own_show")) %>
