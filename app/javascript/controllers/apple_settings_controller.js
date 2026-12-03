@@ -41,7 +41,8 @@ export default class extends Controller {
     const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
     select.disabled = !isMapped || readOnly
 
-    // mirrors unsaved_controller is-changed, undefined valueWas = unchanged
+    // Keeps unsaved_controller's is-changed state in sync (clearing it when inactive,
+    // and treating unset valueWas during connect as unchanged).
     const valueWas = select.dataset.valueWas
     const changed = isMapped && valueWas !== undefined && valueWas !== select.value
     select.classList.toggle("is-changed", changed)
