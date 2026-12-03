@@ -1545,7 +1545,9 @@ en:
       full_hour: Full hour
       partial_hour: Partial hour
       recording: Recording
+      static_file: Static File
       title: Recorded Hour
+      title_static: Copied File
       unable: Unable to play file
     filters:
       dates:
