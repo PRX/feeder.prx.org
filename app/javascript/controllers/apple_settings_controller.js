@@ -4,10 +4,10 @@ export default class extends Controller {
   static targets = [
     "deliverySelect",
     "mappedSelect",
+    "mappedLink",
     "ownShowOnly",
     "mappedOnly",
     "connectedOnly",
-    "mappedLink",
     "deliverySettings",
   ]
 
@@ -41,6 +41,7 @@ export default class extends Controller {
     const readOnly = this.hasDeliverySelectTarget && this.deliverySelectTarget.disabled
     select.disabled = !isMapped || readOnly
 
+    // mirrors unsaved_controller is-changed, undefined valueWas = unchanged
     const valueWas = select.dataset.valueWas
     const changed = isMapped && valueWas !== undefined && valueWas !== select.value
     select.classList.toggle("is-changed", changed)
