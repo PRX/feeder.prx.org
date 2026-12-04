@@ -38,6 +38,7 @@ module Apple
     include ActiveModel::Model
 
     OWN = "own"
+    MAPPED = "mapped"
     ATTRIBUTES = %i[delivery connection publish_enabled sync_blocks_rss hls_enabled].freeze
     BOOLEANS = %i[publish_enabled sync_blocks_rss hls_enabled].freeze
 
@@ -59,7 +60,7 @@ module Apple
     end
 
     def error_message_aliases
-      {}
+      {"delivery_route" => "delivery"}
     end
 
     ATTRIBUTES.each do |name|
@@ -120,10 +121,37 @@ module Apple
       delivery == OWN
     end
 
-    def route
-      return "none" if delivery.blank?
+    # The form splits :delivery into two selects (route + public feed) that
+    # submit the same param. FeederFormBuilder reads these methods for selected
+    # values, data-value-was, and .is-changed.
+    def delivery_route
+      return OWN if own_show?
+      return MAPPED if mapped_binding
 
-      own_show? ? "own" : "mapped"
+      ""
+    end
+
+    def delivery_route_was
+      case delivery_was
+      when "", OWN then delivery_was
+      else MAPPED
+      end
+    end
+
+    def delivery_route_changed?
+      submitted?(:delivery) && delivery_route != delivery_route_was
+    end
+
+    def mapped_delivery
+      mapped_binding&.id.to_s
+    end
+
+    def mapped_delivery_was
+      (delivery_route_was == MAPPED) ? delivery_was : ""
+    end
+
+    def mapped_delivery_changed?
+      submitted?(:delivery) && mapped_delivery.present? && mapped_delivery != mapped_delivery_was
     end
 
     # Whether this delivery clears the feed's connection to its Apple show,

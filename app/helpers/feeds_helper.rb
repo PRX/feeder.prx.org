@@ -11,17 +11,21 @@ module FeedsHelper
     choices
   end
 
-  # No delivery, this feed's own show (once it's saved), then each public
-  # feed's show. Feed options carry the link the form displays.
+  # First step, picks none, own show, or a public feed's show
   def apple_delivery_options(settings)
     options = [[t("feeds.form_apple_settings.deliveries.none"), ""]]
     options << [apple_own_delivery_label(settings), Apple::FeedSettings::OWN] if settings.own_available?
-    settings.mappable_bindings.each do |binding|
+    options << [t("feeds.form_apple_settings.deliveries.mapped_route"), Apple::FeedSettings::MAPPED] if settings.mappable_bindings.any?
+    options
+  end
+
+  # Second step, each option carries the feed link the form displays
+  def apple_mapped_delivery_options(settings)
+    settings.mappable_bindings.map do |binding|
       label = t("feeds.form_apple_settings.deliveries.mapped", feed: binding.feed.label, show_id: binding.apple_show_id)
       data = {feed_url: podcast_feed_path(binding.feed.podcast_id, binding.feed)}
-      options << [label, binding.id.to_s, {data: data}]
+      [label, binding.id.to_s, {data: data}]
     end
-    options
   end
 
   def apple_own_delivery_label(settings)
