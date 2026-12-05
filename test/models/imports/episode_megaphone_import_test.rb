@@ -15,6 +15,7 @@ describe EpisodeMegaphoneImport do
       title: "Sidedoor iTunes title",
       summary: "Sidedoor from the Smithsonian: Shake it Up",
       pubdate: "2022-06-09T20:13:58.000Z",
+      link: "https://megaphone.link/XYZ123   ",
       season_number: 2,
       episode_number: 4,
       audio_file: "https://upload.prx.org/megaphone/audio.mp3",

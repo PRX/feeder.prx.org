@@ -112,12 +112,12 @@ class EpisodeMegaphoneImport < EpisodeImport
     episode.clean_title = clean_title(entry[:clean_title])
     episode.subtitle = clean_string(entry[:subtitle])
     episode.description = clean_text(entry[:summary])
-    episode.episode_number = entry[:episode_number]
-    episode.season_number = entry[:season_number]
-    episode.url = entry[:link]
+    episode.episode_number = clean_string(entry[:episode_number])
+    episode.season_number = clean_string(entry[:season_number])
+    episode.url = clean_url(entry[:link])
     episode.author = person(entry[:author])
     episode.explicit = explicit(entry[:explicit])
-    episode.itunes_type = entry[:episode_type] || "full"
+    episode.itunes_type = clean_string(entry[:episode_type]) || "full"
     episode.categories = ["adfree"] if entry[:ad_free]
 
     episode
