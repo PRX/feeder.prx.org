@@ -173,4 +173,17 @@ describe EpisodeMegaphoneImport do
     _(sync_log).wont_be_nil
     _(sync_log.external_id).must_equal entry[:id]
   end
+
+  it "creates an upload path with a clean filename" do
+    entry[:original_filename] = "This is an episode guid 12345.mp3"
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/This_is_an_episode_guid_12345\.mp3/)
+
+    entry[:original_filename] = ""
+    entry[:id] = "this-is-an-episode-guid-67890"
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/this-is-an-episode-guid-67890\.mp3/)
+
+    entry[:original_filename] = ""
+    entry[:id] = ""
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/audio\.mp3/)
+  end
 end
