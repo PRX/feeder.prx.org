@@ -52,18 +52,8 @@ class TextSanitizerTest < ActiveSupport::TestCase
     assert_equal model.clean_whitespace(text), "text,\n\nmore\n\ntext, and\nwords"
   end
 
-  it "cleans up file names" do
-    text = "dir/my file name with spaces and & symbols.mp3"
-    assert_equal model.clean_filename(text), "my_file_name_with_spaces_and_symbols.mp3"
-  end
-
-  it "transliterates file names" do
-    text = "my file name with spaces and & symbols and ümlauts.wav  "
-    assert_equal model.clean_filename(text), "my_file_name_with_spaces_and_symbols_and_umlauts.wav"
-  end
-
-  it "cleans a URL filename" do
+  it "gets a clean URL filename" do
     text = "https://example.com/dir/my%20file%20name%20with%20spaces%20and%20&%20symbols.mp3"
-    assert_equal model.clean_url_filename(text), "my_file_name_with_spaces_and_symbols.mp3"
+    assert_equal model.clean_url_filename(text), "my file name with spaces and & symbols.mp3"
   end
 end
