@@ -34,13 +34,17 @@ module EpisodesHelper
       episode.updated_at
   end
 
-  def apple_hls_ui_enabled?
-    !Rails.env.production?
+  def apple_hls_ui_enabled?(podcast_id)
+    if Rails.env.production?
+      [284, 9003].include?(podcast_id)
+    else
+      true
+    end
   end
 
   # Public feeds of the episode with Apple HLS video turned on.
   def episode_apple_hls_feeds(episode)
-    return [] unless apple_hls_ui_enabled?
+    return [] unless apple_hls_ui_enabled?(episode&.podcast_id)
 
     episode.feeds.select do |feed|
       feed.publish_apple_hls? && (episode.video? || Apple::HlsAlternateAssetPublisher.asset_for(episode, feed: feed))
@@ -123,10 +127,10 @@ module EpisodesHelper
 
   def episode_medium_options(episode = nil)
     ordered_keys =
-      if Rails.env.production? && !episode&.medium_video?
-        %w[audio uncut passthru override]
-      else
+      if episode&.medium_video? || apple_hls_ui_enabled?(episode&.podcast_id)
         %w[audio uncut video passthru override]
+      else
+        %w[audio uncut passthru override]
       end
     ordered_keys.map { |k| [I18n.t("helpers.label.episode.mediums.#{k}"), k] }
   end
