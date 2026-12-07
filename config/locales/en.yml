@@ -1460,6 +1460,7 @@ en:
       total_downloads: Total Downloads
       view_metrics: View Metrics
     tabs:
+      beta: Beta
       engagement: Engagement Settings
       import: Import
       integrations: Integrations
