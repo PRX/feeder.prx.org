@@ -109,6 +109,13 @@ module ImportUtils
     end
   end
 
+  def clean_filename(path)
+    return nil if path.blank?
+    path = I18n.transliterate(File.basename(path.strip))
+    path = path.gsub(/[^a-zA-Z0-9_\-\.]/, "_")
+    path.squeeze("_")
+  end
+
   def clean_string(str)
     return nil if str.blank?
     return str if !str.is_a?(String)

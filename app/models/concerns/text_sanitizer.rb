@@ -1,5 +1,6 @@
 require "active_support/concern"
 require "loofah"
+require "i18n"
 
 module TextSanitizer
   extend ActiveSupport::Concern
@@ -58,5 +59,11 @@ module TextSanitizer
       .gsub("\n\n\n", "\n\n") # no more than 2 newlines together
       .squeeze(" ") # make all groups of spaces into a siingle space
       .strip # get rid of leading or trailing spaces
+  end
+
+  def clean_url_filename(url)
+    return nil if url.blank?
+    path = URI.parse(url).path.split("/").last || ""
+    URI.decode_www_form_component(path)
   end
 end

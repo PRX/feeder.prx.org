@@ -15,6 +15,7 @@ describe EpisodeMegaphoneImport do
       title: "Sidedoor iTunes title",
       summary: "Sidedoor from the Smithsonian: Shake it Up",
       pubdate: "2022-06-09T20:13:58.000Z",
+      link: "https://megaphone.link/XYZ123   ",
       season_number: 2,
       episode_number: 4,
       audio_file: "https://upload.prx.org/megaphone/audio.mp3",
@@ -171,5 +172,18 @@ describe EpisodeMegaphoneImport do
 
     _(sync_log).wont_be_nil
     _(sync_log.external_id).must_equal entry[:id]
+  end
+
+  it "creates an upload path with a clean filename" do
+    entry[:original_filename] = "This is an episode guid 12345.mp3"
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/This_is_an_episode_guid_12345\.mp3/)
+
+    entry[:original_filename] = ""
+    entry[:id] = "this-is-an-episode-guid-67890"
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/this-is-an-episode-guid-67890\.mp3/)
+
+    entry[:original_filename] = ""
+    entry[:id] = ""
+    _(episode_import.upload_path(entry)).must_match(/#{Date.today.strftime("%Y-%m-%d")}\/[0-9a-f\-]+\/audio\.mp3/)
   end
 end
