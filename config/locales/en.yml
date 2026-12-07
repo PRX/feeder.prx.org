@@ -289,6 +289,19 @@ en:
     "zh-tw": Chinese Traditional (Taiwan)
     "zu-za": Zulu
   # validation error messages https://guides.rubyonrails.org/i18n.html#error-message-interpolation
+  activemodel:
+    errors:
+      models:
+        apple/feed_settings:
+          attributes:
+            connection:
+              blank: Apple Show ID must be selected
+              delegated_elsewhere: Apple Show ID is already used for delegated delivery by %{label}. Map that feed to a different public feed before publishing this feed to its own Apple show
+            delivery:
+              not_connectable: must be this feed's own Apple show or a public feed on this podcast
+            hls_enabled:
+              requires_connection: HLS video requires an Apple show connection
+              eligibility_unavailable: Could not check Apple video eligibility for this show
   activerecord:
     errors:
       messages:
@@ -335,7 +348,7 @@ en:
         stream_recording:
           attributes:
             url:
-              invalid_content_type: Not an audio stream
+              not_audio: Not an audio stream
               unreachable: Unreachable stream url
   # form/model helpers
   helpers:
@@ -481,6 +494,16 @@ en:
         alt_text: Alt Text
         caption: Caption
         credit: Credit
+      location:
+        country: Country
+        latitude: Latitude
+        longitude: Longitude
+        name: Name
+        osm: OpenStreetMap
+        rel: Type
+        rels:
+          creator: Where it's made
+          subject: What it's about
       metrics:
         downloads_by_season: "Season %{season_number}"
       person:
@@ -642,6 +665,11 @@ en:
           paused: Paused
         time_zone: Time Zone
         url: Stream URL
+        url_type: Stream Type
+        url_types:
+          icecast: Icecast
+          static: Static File
+          unknown: Unknown
       transcript:
         formats:
           text: Plain Text
@@ -960,13 +988,14 @@ en:
       confirm_remove: Are you sure you want to remove this Apple connection?
       confirm_leave_own_show: Are you sure you want to stop publishing to this feed's own Apple show? Saving will remove its Apple connection. Choose a public feed mapping to keep delegated delivery.
       view_mapped_feed: Go to the mapped feed
-      no_mappings: No public feed on this podcast has an available Apple show connection. Connect one in a public feed's Apple Settings, or publish to this feed's own Apple show.
-      no_mappings_own_show: No other public feed on this podcast has an available Apple show connection. Choose "This feed's own Apple show" instead.
+      no_mappings: No public feed on this podcast has an available Apple show connection. Connect one in a public feed's Apple Settings, or choose "Connect a new Apple show to this feed" to set one up here.
+      no_mappings_own_show: No other public feed on this podcast has an available Apple show connection. Choose this feed's Apple show instead.
       mapped_feed: Feed mapped to Apple Subscriptions
       deliveries:
         none: No delegated delivery
-        own: This feed's own Apple show
-        mapped: "%{feed} (%{show_id})"
+        own_new: Connect a new Apple show to this feed
+        own_connected: "This feed's Apple show (%{show_id})"
+        mapped: "%{feed}'s Apple show (%{show_id})"
       connections:
         show: "%{title} (%{show_id})"
       create_feed: "+ Create a new feed"
@@ -976,7 +1005,7 @@ en:
       hls_last_checked_html: "HLS eligibility last checked: %{time}"
       help:
         connection: Select the Apple show Apple crawls this feed for.
-        delivery: Choose where this feed's episodes go in Apple Podcasts Connect, this feed's own Apple show or a public feed's.
+        delivery: Choose which Apple show this feed's episodes are delivered to in Apple Podcasts Connect. Use a show already connected to one of this podcast's public feeds, or connect a new Apple show to this feed.
         publish_enabled: Enable publishing this feed's episodes to Apple Podcasts Connect.
         sync_blocks_rss: Require Apple publishing to succeed before public RSS publishing continues.
         hls_enabled: Deliver this feed's HLS video to Apple Podcasts. Turning this off stops Feeder managing the video and leaves video already on Apple in place.
@@ -1245,6 +1274,42 @@ en:
       continue: Continue Editing
       discard: Discard changes
       title: Warning! Another user has updated this form.
+  location_searches:
+    busy:
+      searching: Searching...
+    show:
+      attribution_html: Search data &copy; %{link}
+      busy: Location search is busy - try again in a moment
+      empty: No places found
+      error: Error searching for places - try again later
+      too_short: Enter at least 2 characters to search
+  locations:
+    form_locations:
+      add: Add a Location
+      edit: Edit
+      empty: No Locations
+      remove: Remove
+      title: Locations
+    form_locations_location:
+      edit: Edit this location
+      remove: Remove this location
+    form_locations_modal:
+      add: Add
+      cancel: Cancel
+      clear: Clear place data
+      close: Close
+      help:
+        latitude: The latitude of the place, from the selected search result.
+        longitude: The longitude of the place, from the selected search result.
+        name: The name of this location, as shown in podcast apps. Locations are public, so use a city or region rather than a home address.
+        osm: The OpenStreetMap identifier of the place, from the selected search result.
+        rel: Whether this is a place the content is about, or where it was made.
+        search: Search OpenStreetMap for a place, then select a result. For a fictional place, skip the search and just enter a name.
+      okay: Okay
+      search: Search for a place
+      search_button: Search
+      title_add: Add a Location
+      title_edit: Edit Location
   metrics:
     episodes_card:
       table_header:
@@ -1480,7 +1545,9 @@ en:
       full_hour: Full hour
       partial_hour: Partial hour
       recording: Recording
+      static_file: Static File
       title: Recorded Hour
+      title_static: Copied File
       unable: Unable to play file
     filters:
       dates:
