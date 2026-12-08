@@ -8,11 +8,12 @@ module Apple
   class HlsAlternateAssetPublisher
     include PodcastsHelper
     extend PodcastsHelper
+    include PublishingHeartbeat
 
     attr_reader :show_feed_binding, :feed, :show
 
-    def self.publish!(show_feed_binding:, episodes:)
-      new(show_feed_binding: show_feed_binding).publish!(episodes)
+    def self.publish!(show_feed_binding:, episodes:, heartbeat: nil)
+      new(show_feed_binding: show_feed_binding, heartbeat: heartbeat).publish!(episodes)
     end
 
     def self.poll!(episode, feed:)
@@ -49,10 +50,11 @@ module Apple
       )
     end
 
-    def initialize(show_feed_binding:)
+    def initialize(show_feed_binding:, heartbeat: nil)
       @show_feed_binding = show_feed_binding
       @feed = show_feed_binding.feed
       @show = Apple::Show.from_show_feed_binding(show_feed_binding)
+      @heartbeat = heartbeat
     end
 
     def api
@@ -187,5 +189,7 @@ module Apple
         }
       }
     end
+
+    heartbeat_around_all_methods
   end
 end

@@ -96,6 +96,7 @@ class PublishFeedJob < ApplicationJob
 
     show_feed_binding = feed.apple_show_feed_binding
     context = {feed_id: feed.id, apple_show_id: show_feed_binding.apple_show_id}
+    heartbeat = -> { PublishingPipelineState.heartbeat!(pub_item) }
 
     Rails.logger.tagged("apple-hls", "feed:#{feed.id}") do
       unless show_feed_binding.hls_config.refresh_eligibility!
@@ -104,7 +105,11 @@ class PublishFeedJob < ApplicationJob
       end
 
       Rails.logger.info("Starting Apple HLS publish", context)
-      assets = Apple::HlsAlternateAssetPublisher.publish!(show_feed_binding: show_feed_binding, episodes: feed.rss_episodes)
+      assets = Apple::HlsAlternateAssetPublisher.publish!(
+        show_feed_binding: show_feed_binding,
+        episodes: feed.rss_episodes,
+        heartbeat: heartbeat
+      )
       failed = assets.count(&:error?)
 
       if failed.positive?

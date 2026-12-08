@@ -396,9 +396,10 @@ describe PublishFeedJob do
     def publish_hls_feed(hls_error: nil, hls_assets: [], video_enabled: true)
       stub_show(video_enabled) unless video_enabled.nil?
 
-      publisher = ->(show_feed_binding:, episodes:) {
+      publisher = ->(show_feed_binding:, episodes:, heartbeat:) {
         assert_equal hls_feed.apple_show_feed_binding, show_feed_binding
         calls << :hls
+        heartbeat.call
         raise hls_error if hls_error
         hls_assets
       }
@@ -484,6 +485,31 @@ describe PublishFeedJob do
       assert_includes statuses, "error_integration"
       assert PublishingPipelineState.complete?(podcast)
       assert logs.any? { |line| line["msg"] == "Apple HLS publish failed" }
+    end
+
+    it "aborts HLS publish without publishing RSS once ownership is lost" do
+      stub_show(true)
+      old_pqi = PublishingPipelineState.start_pipeline!(podcast)
+      new_pqi = nil
+
+      publisher = ->(show_feed_binding:, episodes:, heartbeat:) {
+        travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+        PublishingPipelineState.expire_if_stale!(podcast)
+        new_pqi = PublishingPipelineState.start_pipeline!(podcast)
+        heartbeat.call
+        flunk "continued HLS publish after losing ownership"
+      }
+
+      podcast.stub(:feeds, [hls_feed]) do
+        Apple::HlsAlternateAssetPublisher.stub(:publish!, publisher) do
+          job.stub(:publish_rss, ->(*) { flunk "Published rss after losing ownership" }) do
+            job.perform(podcast, old_pqi)
+          end
+        end
+      end
+
+      assert_equal ["created", "started", "expired"], old_pqi.publishing_pipeline_states.order(:id).pluck(:status)
+      assert_equal ["created"], new_pqi.publishing_pipeline_states.pluck(:status)
     end
   end
 
