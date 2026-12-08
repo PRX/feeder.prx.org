@@ -154,6 +154,7 @@ describe PublishingPipelineState do
 
   describe ".expired_pipelines" do
     let(:stale) { PublishingPipelineState::HEARTBEAT_STALE_AFTER }
+    let(:unstarted_stale) { PublishingPipelineState::UNSTARTED_STALE_AFTER }
 
     it "returns pipelines whose heartbeat has gone stale" do
       pa1 = PublishingPipelineState.create!(podcast: podcast, publishing_queue_item: PublishingQueueItem.create!(podcast: podcast))
@@ -191,7 +192,7 @@ describe PublishingPipelineState do
       pqi = PublishingPipelineState.start_pipeline!(podcast)
       assert_nil pqi.heartbeat_at
 
-      travel stale - 1.minute
+      travel unstarted_stale - 1.minute
       assert PublishingPipelineState.expired_pipelines.empty?
       refute PublishingPipelineState.expired?(podcast)
 
@@ -223,7 +224,7 @@ describe PublishingPipelineState do
       refute PublishingPipelineState.expired?(podcast2)
 
       # they are both expired
-      travel stale + 1.second
+      travel unstarted_stale + 1.second
       assert_equal [pa1, pa2].sort, PublishingPipelineState.expired_pipelines.sort
       assert PublishingPipelineState.expired?(podcast)
       assert PublishingPipelineState.expired?(podcast2)
@@ -246,7 +247,7 @@ describe PublishingPipelineState do
       pa1 = PublishingPipelineState.create!(podcast: podcast, publishing_queue_item: PublishingQueueItem.create!(podcast: podcast))
       pa2 = PublishingPipelineState.create!(podcast: podcast2, publishing_queue_item: PublishingQueueItem.create!(podcast: podcast2))
 
-      travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+      travel PublishingPipelineState::UNSTARTED_STALE_AFTER + 1.second
 
       assert_equal [pa1, pa2].sort, PublishingPipelineState.expired_pipelines.sort
       PublishingPipelineState.expire_pipelines!
@@ -301,7 +302,7 @@ describe PublishingPipelineState do
     it "cleans up pipelines for deleted podcasts" do
       podcast = create(:podcast)
       pa1 = PublishingPipelineState.create!(podcast: podcast, publishing_queue_item: PublishingQueueItem.create!(podcast: podcast))
-      travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+      travel PublishingPipelineState::UNSTARTED_STALE_AFTER + 1.second
 
       assert_equal [pa1].sort, PublishingPipelineState.expired_pipelines.sort
 
