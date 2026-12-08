@@ -265,7 +265,7 @@ class PublishingPipelineState < ApplicationRecord
   end
 
   def self.stamp_heartbeat!(pqi)
-    pqi.update_column(:heartbeat_at, Time.now)
+    pqi.update_column(:heartbeat_at, Time.current)
   end
 
   def self.create_state!(podcast, to_state, pqi)
