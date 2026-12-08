@@ -159,10 +159,26 @@ describe PublishFeedJob do
             PublishingPipelineState.start_pipeline!(podcast)
           end
 
+          current_item = PublishingQueueItem.current_unfinished_item(podcast)
           pub_item = PublishingQueueItem.create(podcast: podcast)
           assert job.mismatched_publishing_item?(podcast, pub_item)
           assert_equal :mismatched, job.perform(podcast, pub_item)
+          assert_nil current_item.reload.job_id
         end
+      end
+
+      it "aborts cleanly without erroring the pipeline on duplicate delivery of an already-started pub item" do
+        pqi = PublishingPipelineState.start_pipeline!(podcast)
+        PublishingPipelineState.start!(pqi, job_id: job.job_id)
+
+        rss_called = false
+        job.stub(:publish_rss, ->(*) { rss_called = true }) do
+          job.perform(podcast, pqi)
+        end
+
+        refute rss_called
+        assert_equal ["created", "started"], pqi.publishing_pipeline_states.order(:id).pluck(:status)
+        assert_equal job.job_id, pqi.reload.job_id
       end
 
       it "will skip the publishing if the pub items are null" do

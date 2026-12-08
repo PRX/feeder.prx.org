@@ -12,26 +12,23 @@ class PublishFeedJob < ApplicationJob
   end
 
   def perform_publish(podcast, pub_item)
-    set_job_id_on_publishing_item(podcast)
-
     # Consume the SQS message, return early, if we have racing threads trying to
     # grab the current publishing pipeline.
     return :null if null_publishing_item?(podcast, pub_item)
     return :mismatched if mismatched_publishing_item?(podcast, pub_item)
 
+    Rails.logger.info("Starting publishing pipeline via PublishFeedJob", {podcast_id: podcast.id, publishing_queue_item_id: pub_item.id})
+    PublishingPipelineState.start!(pub_item, job_id: job_id)
+
     publish_pipeline(podcast, pub_item)
   rescue PublishingPipelineState::LostOwnershipError => e
-    # Covers error!/retry! in publish_pipeline too; stop without writing state
+    # Covers start! and error!/retry! in publish_pipeline too; stop without writing state
     Rails.logger.warn("Aborting PublishFeedJob, lost pipeline ownership", {podcast_id: podcast.id, publishing_queue_item_id: pub_item.id, error: e.message, cause: e.cause&.message})
   ensure
     PublishingPipelineState.settle_remaining!(podcast)
   end
 
   def publish_pipeline(podcast, pub_item)
-    Rails.logger.info("Starting publishing pipeline via PublishFeedJob", {podcast_id: podcast.id, publishing_queue_item_id: pub_item.id})
-
-    PublishingPipelineState.start!(pub_item)
-
     # Publish each integration for each feed (e.g. apple, megaphone), then
     # stage Apple HLS video before any RSS is rendered
     podcast.feeds.each do |feed|
@@ -200,15 +197,5 @@ class PublishFeedJob < ApplicationJob
     end
 
     mismatch
-  end
-
-  private
-
-  def set_job_id_on_publishing_item(podcast)
-    current_pub_item = PublishingQueueItem.current_unfinished_item(podcast)
-
-    return unless current_pub_item && current_pub_item.job_id.nil?
-
-    current_pub_item.update!(job_id: job_id)
   end
 end

@@ -147,8 +147,22 @@ class PublishingPipelineState < ApplicationRecord
     expired_pipelines.where(podcast: podcast).exists?
   end
 
-  def self.start!(pub_item)
-    state_transition(:started, pub_item)
+  def self.start!(pub_item, job_id: nil)
+    with_owner_lock(pub_item) do |podcast|
+      if pub_item.reload.job_id.present? || pub_item.publishing_pipeline_states.started.exists?
+        Rails.logger.warn("Publishing worker lost ownership, pipeline already started", {
+          podcast_id: podcast.id,
+          publishing_queue_item_id: pub_item.id,
+          existing_job_id: pub_item.job_id,
+          incoming_job_id: job_id
+        })
+        raise LostOwnershipError, "PublishingQueueItem #{pub_item.id} was already started"
+      end
+
+      create_state!(podcast, :started, pub_item).tap do
+        pub_item.update_columns(job_id: job_id, heartbeat_at: Time.current)
+      end
+    end
   end
 
   def self.publish_rss!(pub_item)

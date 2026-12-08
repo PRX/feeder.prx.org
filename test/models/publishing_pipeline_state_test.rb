@@ -104,6 +104,38 @@ describe PublishingPipelineState do
       assert_equal last_heartbeat, old_pqi.reload.heartbeat_at
       assert_nil new_pqi.reload.heartbeat_at
     end
+
+    it "prevents a duplicate start! from reclaiming an already-started pipeline" do
+      pqi = PublishingPipelineState.start_pipeline!(podcast)
+      PublishingPipelineState.start!(pqi, job_id: "job-1")
+      first_heartbeat = pqi.reload.heartbeat_at
+      assert_equal "job-1", pqi.job_id
+
+      travel 1.minute
+      assert_no_difference "PublishingPipelineState.count" do
+        assert_raises(PublishingPipelineState::LostOwnershipError) do
+          PublishingPipelineState.start!(pqi, job_id: "job-1")
+        end
+        assert_raises(PublishingPipelineState::LostOwnershipError) do
+          PublishingPipelineState.start!(pqi, job_id: "job-2")
+        end
+      end
+
+      assert_equal ["created", "started"], pqi.publishing_pipeline_states.order(:id).pluck(:status)
+      assert_equal "job-1", pqi.reload.job_id
+      assert_equal first_heartbeat, pqi.heartbeat_at
+    end
+
+    it "prevents a duplicate start! even when job_id is nil" do
+      pqi = PublishingPipelineState.start_pipeline!(podcast)
+      PublishingPipelineState.start!(pqi)
+
+      assert_no_difference "PublishingPipelineState.count" do
+        assert_raises(PublishingPipelineState::LostOwnershipError) do
+          PublishingPipelineState.start!(pqi)
+        end
+      end
+    end
   end
 
   describe "heartbeat" do
