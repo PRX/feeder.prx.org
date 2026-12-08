@@ -78,7 +78,7 @@ class Feeds::MegaphoneFeed < Feed
     (integration == :megaphone) ? publish_to_megaphone? : super
   end
 
-  def publish_integration!(integration, heartbeat:)
+  def publish_integration!(integration, heartbeat: nil)
     return super unless integration == :megaphone
 
     ::Megaphone::Publisher.new(self, heartbeat: heartbeat).publish! if publish_integration?(integration)
