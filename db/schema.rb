@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -26,6 +26,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
     t.index ["feed_id"], name: "index_apple_configs_on_feed_id", unique: true
     t.index ["key_id"], name: "index_apple_configs_on_key_id"
     t.index ["show_feed_binding_id"], name: "index_apple_configs_on_show_feed_binding_id", unique: true
+  end
+
+  create_table "apple_hls_alternate_assets", force: :cascade do |t|
+    t.string "apple_episode_id"
+    t.string "apple_show_id", null: false
+    t.string "content_url"
+    t.datetime "created_at", null: false
+    t.bigint "episode_id", null: false
+    t.string "feeder_guid", null: false
+    t.datetime "last_checked_at"
+    t.string "last_error"
+    t.string "staged_alternate_asset_id"
+    t.integer "status", null: false
+    t.datetime "updated_at", null: false
+    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
+    t.index ["apple_show_id", "feeder_guid"], name: "idx_apple_hls_alternate_assets_unique_key", unique: true
+  end
+
+  create_table "apple_hls_configs", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.boolean "enabled", default: false, null: false
+    t.datetime "last_checked_at"
+    t.bigint "show_feed_binding_id", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "video_enabled_cache"
+    t.index ["show_feed_binding_id"], name: "index_apple_hls_configs_on_show_feed_binding_id", unique: true
   end
 
   create_table "apple_keys", force: :cascade do |t|
@@ -300,6 +326,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
     t.index ["guid"], name: "index_itunes_images_on_guid", unique: true
   end
 
+  create_table "locations", force: :cascade do |t|
+    t.string "country"
+    t.datetime "created_at", null: false
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.string "name"
+    t.string "osm"
+    t.bigint "owner_id"
+    t.string "owner_type"
+    t.string "rel"
+    t.datetime "updated_at", null: false
+    t.index ["owner_type", "owner_id"], name: "index_locations_on_owner"
+  end
+
   create_table "media_resources", id: :serial, force: :cascade do |t|
     t.integer "bit_rate"
     t.integer "channels"
@@ -506,6 +546,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
     t.string "time_zone"
     t.datetime "updated_at", null: false
     t.string "url"
+    t.string "url_type"
     t.index ["podcast_id"], name: "index_stream_recordings_on_podcast_id"
   end
 
@@ -524,6 +565,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
     t.string "original_url"
     t.decimal "sample_rate"
     t.datetime "start_at", precision: nil
+    t.boolean "static", default: false
     t.string "status"
     t.bigint "stream_recording_id"
     t.datetime "updated_at", null: false
@@ -589,6 +631,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_01_000001) do
 
   add_foreign_key "apple_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_configs", "feeds"
+  add_foreign_key "apple_hls_alternate_assets", "episodes"
+  add_foreign_key "apple_hls_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_show_feed_bindings", "feeds"
   add_foreign_key "episode_imports", "podcast_imports"
   add_foreign_key "feed_images", "feeds"

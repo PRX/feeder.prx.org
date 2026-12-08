@@ -32,9 +32,11 @@ class PublishFeedJob < ApplicationJob
 
     PublishingPipelineState.start!(pub_item)
 
-    # Publish each integration for each feed (e.g. apple, megaphone)
+    # Publish each integration for each feed (e.g. apple, megaphone), then
+    # stage Apple HLS video before any RSS is rendered
     podcast.feeds.each do |feed|
       feed.integration_types.each { |integration| publish_integration(podcast, pub_item, feed, integration) }
+      publish_apple_hls(podcast, pub_item, feed)
     end
 
     # After integrations, publish RSS, if appropriate
@@ -86,6 +88,33 @@ class PublishFeedJob < ApplicationJob
 
       # Without sync_blocks_rss, swallow the error so RSS publishing proceeds
       raise e if config.sync_blocks_rss
+    end
+  end
+
+  def publish_apple_hls(podcast, pub_item, feed)
+    return unless feed.publish_apple_hls?
+
+    show_feed_binding = feed.apple_show_feed_binding
+    context = {feed_id: feed.id, apple_show_id: show_feed_binding.apple_show_id}
+
+    Rails.logger.tagged("apple-hls", "feed:#{feed.id}") do
+      unless show_feed_binding.hls_config.refresh_eligibility!
+        Rails.logger.info("Skipping Apple HLS publish, Apple has not enabled video for the show", context)
+        next
+      end
+
+      Rails.logger.info("Starting Apple HLS publish", context)
+      assets = Apple::HlsAlternateAssetPublisher.publish!(show_feed_binding: show_feed_binding, episodes: feed.rss_episodes)
+      failed = assets.count(&:error?)
+
+      if failed.positive?
+        Rails.logger.error("Apple HLS publish had episode failures", context.merge(failed: failed))
+      else
+        Rails.logger.info("Completed Apple HLS publish", context)
+      end
+    rescue => e
+      Rails.logger.error("Apple HLS publish failed", context.merge(error: e))
+      PublishingPipelineState.error_integration!(pub_item)
     end
   end
 

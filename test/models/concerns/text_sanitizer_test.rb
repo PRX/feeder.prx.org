@@ -51,4 +51,9 @@ class TextSanitizerTest < ActiveSupport::TestCase
     text = " text, \r \n \r more\n     \ntext, and \r   words\n \n \r\r \n"
     assert_equal model.clean_whitespace(text), "text,\n\nmore\n\ntext, and\nwords"
   end
+
+  it "gets a clean URL filename" do
+    text = "https://example.com/dir/my%20file%20name%20with%20spaces%20and%20&%20symbols.mp3"
+    assert_equal model.clean_url_filename(text), "my file name with spaces and & symbols.mp3"
+  end
 end

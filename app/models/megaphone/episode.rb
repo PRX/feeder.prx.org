@@ -1,6 +1,9 @@
+require "text_sanitizer"
+
 module Megaphone
   class Episode < Integrations::Base::Episode
     include Megaphone::Model
+    include TextSanitizer
     attr_accessor :podcast
 
     # track upload source data
@@ -434,7 +437,7 @@ module Megaphone
         # if dovetail has the right media info, we can update
         if media_info[:media_version] == feeder_episode.media_version_id
           audio_url = arrangement_version_url(media_info[:location], media_info[:media_version])
-          audio_filename = url_filename(audio_url)
+          audio_filename = clean_url_filename(audio_url)
 
           self.source_media_version_id = media_info[:media_version]
           self.source_size = media_info[:size]
@@ -488,10 +491,6 @@ module Megaphone
       filename = "#{base}_#{media_version}#{ext}"
       uri.path = (path[0..-2] + [filename]).join("/")
       uri.to_s
-    end
-
-    def url_filename(url)
-      URI.parse(url || "").path.split("/").last
     end
 
     def enclosure_url
