@@ -12,23 +12,14 @@ class PublishingPipelineState < ApplicationRecord
   # worker as dead.
   HEARTBEAT_STALE_AFTER = 10.minutes.freeze
 
-  # How long a queued pipeline can wait for a worker to start before being reaped.
-  UNSTARTED_STALE_AFTER = 30.minutes.freeze
-
   scope :unfinished_pipelines, -> { where(publishing_queue_item_id: PublishingQueueItem.all_unfinished_items) }
   scope :running_pipelines, -> { unfinished_pipelines }
 
-  # Started pipelines expire by heartbeat; unstarted pipelines (no heartbeat yet)
-  # get a longer grace window for queue wait time.
+  # A pipeline with no heartbeat yet (job not started) ages from its created state
   scope :expired_pipelines, -> {
                               stale_items = unfinished_pipelines.created
                                 .joins(:publishing_queue_item)
-                                .where(
-                                  "publishing_queue_items.heartbeat_at < :heartbeat_cutoff OR " \
-                                  "(publishing_queue_items.heartbeat_at IS NULL AND publishing_pipeline_states.created_at < :unstarted_cutoff)",
-                                  heartbeat_cutoff: HEARTBEAT_STALE_AFTER.ago,
-                                  unstarted_cutoff: UNSTARTED_STALE_AFTER.ago
-                                )
+                                .where("COALESCE(publishing_queue_items.heartbeat_at, publishing_pipeline_states.created_at) < ?", HEARTBEAT_STALE_AFTER.ago)
                                 .select(:publishing_queue_item_id)
 
                               where(publishing_queue_item_id: stale_items)

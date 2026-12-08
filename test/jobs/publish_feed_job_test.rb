@@ -620,7 +620,7 @@ describe PublishFeedJob do
 
       it "re-raises lost ownership instead of recording an integration error" do
         old_pqi = PublishingPipelineState.start_pipeline!(podcast)
-        travel PublishingPipelineState::UNSTARTED_STALE_AFTER + 1.second
+        travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
         PublishingPipelineState.expire_if_stale!(podcast)
         new_pqi = PublishingPipelineState.start_pipeline!(podcast)
 
