@@ -40,8 +40,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.string "staged_alternate_asset_id"
     t.integer "status", null: false
     t.datetime "updated_at", null: false
-    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
     t.index ["apple_show_id", "feeder_guid"], name: "idx_apple_hls_alternate_assets_unique_key", unique: true
+    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
   end
 
   create_table "apple_hls_configs", force: :cascade do |t|
