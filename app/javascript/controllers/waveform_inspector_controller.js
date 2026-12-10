@@ -296,7 +296,8 @@ export default class extends Controller {
     // Keep peaks from also treating this as a click or drag on the waveform. Konva's own
     // listeners on the stage content are below zoomTarget, so they never see this event.
     evt.stopPropagation()
-    handle.findAncestor(".marker").startDrag(evt)
+    const pointerId = stage.getPointersPositions()[0]?.id
+    handle.findAncestor(".marker").startDrag({ evt, pointerId })
   }
 
   handleWheel(evt) {
