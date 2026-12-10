@@ -43,7 +43,7 @@ class EpisodesController < ApplicationController
   # GET /episodes/1
   def show
     authorize @episode
-    if @episode.published?
+    if @episode.published? || @episode.first_rss_published_at?
       redirect_to episode_overview_path(@episode.guid)
     else
       redirect_to edit_episode_url(@episode)
