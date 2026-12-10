@@ -797,6 +797,7 @@ en:
       country_label: Downloads by Country
       agents_label: Downloads by App
       last_28: Last 28 Days
+      draft_previously_published: Draft, previously published
     edit:
       title: "%{title} - Edit"
     new:

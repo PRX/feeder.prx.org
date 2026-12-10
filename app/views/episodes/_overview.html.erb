@@ -6,6 +6,8 @@
         <div class="d-flex gap-2 align-items-center">
           <% if episode.published_at.present? %>
             <p><%= local_date(episode.published_at, format: :full_month) %></p>
+          <% elsif episode.first_rss_published_at.present? %>
+            <p><%= t("episodes.overview.draft_previously_published") %> <%= local_date(episode.first_rss_published_at, format: :full_month) %></p>
           <% else %>
             <p><%= t("helpers.label.episode.publishing_statuses.draft") %></p>
           <% end %>
