@@ -12,14 +12,14 @@ pin "bootstrap", to: "bootstrap.min.js", preload: true
 pin "flatpickr", preload: true # @4.6.13
 pin "bootstrap5-tags", to: "https://ga.jspm.io/npm:bootstrap5-tags@1.7.16/tags.js"
 pin "trix", to: "https://ga.jspm.io/npm:trix@2.0.5/dist/trix.esm.min.js", preload: true
-pin "konva", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/index.js", preload: true
+pin "konva", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/index.js", preload: true
 pin "peaks.js", to: "https://ga.jspm.io/npm:peaks.js@3.0.0-beta.6/dist/peaks.esm.js", preload: true
 pin "waveform-data", to: "https://ga.jspm.io/npm:waveform-data@4.3.0/dist/waveform-data.esm.js", preload: true
-pin "konva/lib/Animation", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/Animation.js", preload: true
-pin "konva/lib/Core", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/Core.js", preload: true
-pin "konva/lib/shapes/Line", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/shapes/Line.js", preload: true
-pin "konva/lib/shapes/Rect", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/shapes/Rect.js", preload: true
-pin "konva/lib/shapes/Text", to: "https://ga.jspm.io/npm:konva@8.4.2/lib/shapes/Text.js", preload: true
+pin "konva/lib/Animation", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/Animation.js", preload: true
+pin "konva/lib/Core", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/Core.js", preload: true
+pin "konva/lib/shapes/Line", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/shapes/Line.js", preload: true
+pin "konva/lib/shapes/Rect", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/shapes/Rect.js", preload: true
+pin "konva/lib/shapes/Text", to: "https://ga.jspm.io/npm:konva@10.14.0/lib/shapes/Text.js", preload: true
 pin "local-time", to: "https://ga.jspm.io/npm:local-time@2.1.0/app/assets/javascripts/local-time.js"
 pin "lodash", to: "https://ga.jspm.io/npm:lodash@4.17.21/lodash.js"
 pin "morphdom", to: "https://ga.jspm.io/npm:morphdom@2.7.0/dist/morphdom.js"
