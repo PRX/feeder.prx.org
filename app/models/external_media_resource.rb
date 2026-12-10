@@ -1,6 +1,8 @@
 class ExternalMediaResource < MediaResource
   validates :duration, numericality: {greater_than: 0}, if: :status_complete?
 
+  after_save :publish_episode!
+
   def guid
     nil
   end
@@ -18,10 +20,12 @@ class ExternalMediaResource < MediaResource
   end
 
   def analyze_media(force = false)
-    if force || !(status_complete? || task)
-      Tasks::AnalyzeMediaTask.create! do |task|
-        task.owner = self
-      end.start!
+    if force || needs_copy?
+      Tasks::AnalyzeMediaTask.start!(self)
     end
+  end
+
+  def publish_episode!
+    episode&.publish! if status_complete? && status_previously_changed?
   end
 end

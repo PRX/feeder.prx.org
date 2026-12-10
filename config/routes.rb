@@ -8,6 +8,8 @@ Rails.application.routes.draw do
   end
 
   resources :podcasts do
+    resource :integrations, only: [:show, :update], controller: :podcast_integrations
+    resources :apple_keys, only: [:create, :destroy]
     resource :engagement, only: [:show, :update], controller: :podcast_engagement
     resource :player, only: :show, controller: :podcast_player
     resources :imports, only: [:index, :show, :create]
@@ -17,8 +19,8 @@ Rails.application.routes.draw do
       post "attach", on: :member
     end
     resources :feeds, except: [:edit] do
-      get "new_apple", on: :collection
       get "new_megaphone", on: :collection
+      resource :apple_connection, only: :show, controller: :feed_apple_connections
     end
     resources :episodes, only: [:index, :create, :new] do
       get "export", on: :collection
@@ -41,6 +43,7 @@ Rails.application.routes.draw do
     get "overview"
     resource :media, only: [:show, :update], controller: :episode_media
     get "media_status", to: "episode_media#status"
+    resource :apple_hls_status, only: :show, controller: :episode_apple_hls_statuses
     resource :player, only: :show, controller: :episode_player
     resource :transcripts, only: [:show, :update], controller: :episode_transcripts
     resource :metrics, only: [:show], controller: :episode_metrics do
@@ -53,6 +56,7 @@ Rails.application.routes.draw do
   end
 
   resource :podcast_switcher, only: [:show, :create], controller: :podcast_switcher
+  resource :location_search, only: :show
   get "/uploads/signature", to: "uploads#signature", as: :uploads_signature
 
   namespace :api do

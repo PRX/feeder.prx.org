@@ -23,5 +23,34 @@ FactoryBot.define do
       contents { [association(:content, status: "complete")] }
       images { [association(:episode_image, status: "complete")] }
     end
+
+    factory :video_episode do
+      segment_count { 2 }
+      medium { "video" }
+
+      contents do
+        [
+          association(:content, status: "complete", position: 1, original_url: "s3://prx-testing/video1.mp4/preview.mp3"),
+          association(:content, status: "complete", position: 2, original_url: "s3://prx-testing/video1.mp4/preview.mp3")
+        ]
+      end
+
+      alternate_media_resource do
+        association(:alternate_media_resource, status: "complete", original_url: "s3://prx-testing/video1.mp4")
+      end
+
+      factory :hls_video_episode do
+        transient do
+          uncut_status { "complete" }
+          hls_status { "complete" }
+        end
+
+        after(:create) do |episode, evaluator|
+          uncut = create(:uncut_video, episode: episode, status: evaluator.uncut_status)
+          episode.alternate_media_resource.update_columns(original_url: uncut.url, segmentation: uncut.segmentation, status: evaluator.hls_status)
+          episode.reload
+        end
+      end
+    end
   end
 end

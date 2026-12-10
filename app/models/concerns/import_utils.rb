@@ -86,6 +86,36 @@ module ImportUtils
     {name: name, email: email}.with_indifferent_access
   end
 
+  # replace locations, dropping any attributes that would make them invalid
+  def import_locations(owner, locations)
+    owner.locations.each(&:mark_for_destruction)
+
+    Array(locations).each do |loc|
+      loc = loc.as_json.with_indifferent_access
+      name = clean_string(loc[:name])&.first(128)
+      next if name.blank?
+
+      rel = clean_string(loc[:rel])&.downcase
+      rel = "subject" unless Location.rels.key?(rel)
+      geo = clean_string(loc[:geo])
+      osm = clean_string(loc[:osm])
+      country = clean_string(loc[:country])
+      location = Location.new(name: name, rel: rel, geo: geo, osm: osm, country: country)
+      location.valid?
+      location.geo = nil if %i[latitude longitude].any? { |a| location.errors.include?(a) }
+      %i[osm country].each { |a| location[a] = nil if location.errors.include?(a) }
+
+      owner.locations.build(location.attributes.slice("name", "rel", "latitude", "longitude", "osm", "country"))
+    end
+  end
+
+  def clean_filename(path)
+    return nil if path.blank?
+    path = I18n.transliterate(File.basename(path.strip))
+    path = path.gsub(/[^a-zA-Z0-9_\-\.]/, "_")
+    path.squeeze("_")
+  end
+
   def clean_string(str)
     return nil if str.blank?
     return str if !str.is_a?(String)
@@ -161,20 +191,34 @@ module ImportUtils
     if res.is_a? Net::HTTPSuccess
       res.body
     else
-      raise HttpError.new("bad response from #{url}")
+      raise HttpError.new("bad response from #{HttpUtil.filter_url(url)}")
     end
   end
 
-  def download_file(io, url)
+  def download_file(io, url, redirect_limit = 10)
+    raise HttpError.new("too many redirects for #{HttpUtil.filter_url(url)}") if redirect_limit <= 0
+
     uri = URI.parse(url)
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = true if uri.scheme == "https"
-    request = Net::HTTP::Get.new uri.path
+
+    # request_uri keeps the query string
+    request = Net::HTTP::Get.new(uri.request_uri)
+    request["User-Agent"] = "PRX-Feeder-Import/1.0 (Rails-#{Rails.env})"
+
+    location = nil
     http.request(request) do |response|
-      response.read_body do |chunk|
-        io.write chunk
+      case response
+      when Net::HTTPSuccess
+        response.read_body { |chunk| io.write chunk }
+      when Net::HTTPRedirection
+        location = (uri + response["location"]).to_s
+      else
+        raise HttpError.new("bad response #{response.code} from #{HttpUtil.filter_url(url)}")
       end
     end
+
+    download_file(io, location, redirect_limit - 1) if location
   end
 
   private

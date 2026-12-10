@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -20,12 +20,38 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.bigint "feed_id", null: false
     t.bigint "key_id"
     t.boolean "publish_enabled", default: false, null: false
-    t.bigint "show_feed_binding_id"
+    t.bigint "show_feed_binding_id", null: false
     t.boolean "sync_blocks_rss", default: false, null: false
     t.datetime "updated_at", null: false
-    t.index ["feed_id"], name: "index_apple_configs_on_feed_id"
+    t.index ["feed_id"], name: "index_apple_configs_on_feed_id", unique: true
     t.index ["key_id"], name: "index_apple_configs_on_key_id"
-    t.index ["show_feed_binding_id"], name: "index_apple_configs_on_show_feed_binding_id"
+    t.index ["show_feed_binding_id"], name: "index_apple_configs_on_show_feed_binding_id", unique: true
+  end
+
+  create_table "apple_hls_alternate_assets", force: :cascade do |t|
+    t.string "apple_episode_id"
+    t.string "apple_show_id", null: false
+    t.string "content_url"
+    t.datetime "created_at", null: false
+    t.bigint "episode_id", null: false
+    t.string "feeder_guid", null: false
+    t.datetime "last_checked_at"
+    t.string "last_error"
+    t.string "staged_alternate_asset_id"
+    t.integer "status", null: false
+    t.datetime "updated_at", null: false
+    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
+    t.index ["apple_show_id", "feeder_guid"], name: "idx_apple_hls_alternate_assets_unique_key", unique: true
+  end
+
+  create_table "apple_hls_configs", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.boolean "enabled", default: false, null: false
+    t.datetime "last_checked_at"
+    t.bigint "show_feed_binding_id", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "video_enabled_cache"
+    t.index ["show_feed_binding_id"], name: "index_apple_hls_configs_on_show_feed_binding_id", unique: true
   end
 
   create_table "apple_keys", force: :cascade do |t|
@@ -41,7 +67,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
   create_table "apple_podcast_containers", force: :cascade do |t|
     t.string "api_response"
     t.string "apple_episode_id", null: false
-    t.string "apple_show_id"
+    t.string "apple_show_id", null: false
     t.datetime "created_at", null: false
     t.integer "episode_id"
     t.string "external_id"
@@ -84,6 +110,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.datetime "created_at", null: false
     t.bigint "feed_id", null: false
     t.datetime "updated_at", null: false
+    t.index ["apple_show_id"], name: "index_apple_show_feed_bindings_on_apple_show_id", unique: true
     t.index ["feed_id"], name: "index_apple_show_feed_bindings_on_feed_id", unique: true
   end
 
@@ -267,6 +294,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.index ["apple_show_id"], name: "index_integrations_episode_delivery_statuses_on_apple_show_id"
     t.index ["episode_id", "created_at"], name: "index_apple_episode_delivery_statuses_on_episode_id_created_at", include: ["delivered", "id"]
     t.index ["episode_id"], name: "index_integrations_episode_delivery_statuses_on_episode_id"
+    t.check_constraint "integration IS DISTINCT FROM 0 OR apple_show_id IS NOT NULL", name: "apple_delivery_statuses_require_show"
   end
 
   create_table "itunes_categories", id: :serial, force: :cascade do |t|
@@ -296,6 +324,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.integer "width"
     t.index ["feed_id"], name: "index_itunes_images_on_feed_id"
     t.index ["guid"], name: "index_itunes_images_on_guid", unique: true
+  end
+
+  create_table "locations", force: :cascade do |t|
+    t.string "country"
+    t.datetime "created_at", null: false
+    t.decimal "latitude", precision: 10, scale: 7
+    t.decimal "longitude", precision: 10, scale: 7
+    t.string "name"
+    t.string "osm"
+    t.bigint "owner_id"
+    t.string "owner_type"
+    t.string "rel"
+    t.datetime "updated_at", null: false
+    t.index ["owner_type", "owner_id"], name: "index_locations_on_owner"
   end
 
   create_table "media_resources", id: :serial, force: :cascade do |t|
@@ -503,6 +545,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.string "time_zone"
     t.datetime "updated_at", null: false
     t.string "url"
+    t.string "url_type"
     t.index ["podcast_id"], name: "index_stream_recordings_on_podcast_id"
   end
 
@@ -521,6 +564,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.string "original_url"
     t.decimal "sample_rate"
     t.datetime "start_at", precision: nil
+    t.boolean "static", default: false
     t.string "status"
     t.bigint "stream_recording_id"
     t.datetime "updated_at", null: false
@@ -549,6 +593,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
     t.integer "integration"
     t.datetime "updated_at"
     t.index ["integration", "feeder_type", "feeder_id", "external_show_id"], name: "idx_sync_logs_unique_by_external_show", unique: true, nulls_not_distinct: true
+    t.check_constraint "integration IS DISTINCT FROM 0 OR feeder_type::text <> 'episodes'::text OR external_show_id IS NOT NULL", name: "apple_episode_sync_logs_require_show"
   end
 
   create_table "tasks", id: :serial, force: :cascade do |t|
@@ -585,6 +630,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_05_000002) do
 
   add_foreign_key "apple_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_configs", "feeds"
+  add_foreign_key "apple_hls_alternate_assets", "episodes"
+  add_foreign_key "apple_hls_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_show_feed_bindings", "feeds"
   add_foreign_key "episode_imports", "podcast_imports"
   add_foreign_key "feed_images", "feeds"
