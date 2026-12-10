@@ -59,6 +59,13 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "renders overviews of draft episodes" do
+    get episode_overview_url(episode)
+    assert_response :success
+    assert_select "p", text: "Draft"
+    assert_select "iframe[src^=?]", "https://play.prx.org/preview?"
+  end
+
   test "should get edit" do
     get edit_episode_url(episode)
     assert_response :success
