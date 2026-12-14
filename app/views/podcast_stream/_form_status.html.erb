@@ -21,6 +21,13 @@
       <%= form.label :expiration %>
       <%= field_help_text t(".help.expiration") %>
     </div>
+
+    <% if stream.url_type.present? %>
+      <div class="form-floating input-group mb-4">
+        <%= form.text_field :url_type, value: t("helpers.label.stream_recording.url_types.#{stream.url_type}"), disabled: true %>
+        <%= form.label :url_type %>
+      </div>
+    <% end %>
   </div>
 
   <%= render "layouts/stale_record_field", form: form %>

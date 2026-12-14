@@ -5,6 +5,7 @@ class StreamRecording < ApplicationRecord
 
   enum :status, %w[enabled disabled paused].to_enum_h, prefix: true
   enum :create_as, %w[clips].to_enum_h, prefix: true
+  enum :url_type, %w[icecast static unknown].to_enum_h, prefix: true
 
   serialize :record_days, coder: JSON
   serialize :record_hours, coder: JSON
@@ -15,7 +16,7 @@ class StreamRecording < ApplicationRecord
   scope :active, ->(now = Time.now) { status_enabled.where("end_date IS NULL OR end_date > ?", now) }
   scope :recording, ->(now = Time.now) { active.where("start_date > ?", now) }
 
-  validates :url, presence: true, http_url: true, http_head: /audio\/.+/
+  validates :url, presence: true, http_url: true, audio_stream: true
   validates :end_date, comparison: {greater_than: :start_date}, allow_nil: true, if: :start_date
   validates :record_days, inclusion: {in: ALL_DAYS}, allow_nil: true
   validates :record_hours, inclusion: {in: ALL_HOURS}, allow_nil: true
@@ -32,7 +33,7 @@ class StreamRecording < ApplicationRecord
   end
 
   def config
-    attrs = slice(%i[id podcast_id url start_date end_date record_days record_hours]).compact
+    attrs = slice(%i[id podcast_id url url_type start_date end_date record_days record_hours]).compact
     attrs[:callback] = PorterUtils.callback_sqs
 
     # use canonical timezones, rather than activesupport human-readable names
@@ -70,5 +71,9 @@ class StreamRecording < ApplicationRecord
     else
       super(hours)
     end
+  end
+
+  def static?
+    url_type == "static"
   end
 end

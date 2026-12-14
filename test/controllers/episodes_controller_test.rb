@@ -59,9 +59,35 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "renders overviews of draft episodes" do
+    get episode_overview_url(episode)
+    assert_response :success
+    assert_select "p", text: "Draft"
+    assert_select "iframe[src^=?]", "https://play.prx.org/preview?"
+  end
+
   test "should get edit" do
     get edit_episode_url(episode)
     assert_response :success
+  end
+
+  test "renders Apple HLS status badges that refresh from Apple" do
+    feed = create(:public_feed, podcast: podcast)
+    episode.update!(feeds: [podcast.default_feed, feed])
+    create(:apple_hls_config, show_feed_binding: create(:apple_show_feed_binding, feed: feed, apple_show_id: "show-1"))
+
+    get edit_episode_url(episode)
+
+    assert_response :success
+    assert_select "turbo-frame#apple-hls-statuses", count: 0
+
+    create(:apple_hls_alternate_asset, episode: episode, apple_show_id: "show-1", feeder_guid: episode.item_guid)
+
+    get edit_episode_url(episode)
+
+    assert_response :success
+    assert_select "turbo-frame#apple-hls-statuses[src=?] .prx-badge-not_published", episode_apple_hls_status_path(episode)
+    assert_not_requested :any, /aardvark/
   end
 
   test "authorizes editing podcasts" do
@@ -87,6 +113,32 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
   test "validates updating episodes" do
     patch episode_url(episode), params: {episode: params.merge(title: "")}
     assert_response :unprocessable_entity
+  end
+
+  test "updates episode locations" do
+    location = create(:location, owner: episode)
+    attrs = {
+      "0" => {id: location.id, name: "Austin, TX"},
+      "1" => {name: "Hogwarts", rel: "subject"}
+    }
+
+    Episode.stub_any_instance(:copy_media, true) do
+      patch episode_url(episode), params: {episode: params.merge(locations_attributes: attrs)}
+      assert_redirected_to edit_episode_url(episode)
+    end
+
+    locations = episode.locations.reload.order(:id)
+    assert_equal ["Austin, TX", "Hogwarts"], locations.map(&:name)
+    assert_equal "R113314", locations.first.osm
+    assert_nil locations.last.latitude
+    assert_nil locations.last.longitude
+  end
+
+  test "validates episode locations" do
+    attrs = {"0" => {name: "Hogwarts"}}
+    patch episode_url(episode), params: {episode: params.merge(locations_attributes: attrs)}
+    assert_response :unprocessable_entity
+    assert_empty episode.locations.reload
   end
 
   test "optimistically locks updating episodes" do

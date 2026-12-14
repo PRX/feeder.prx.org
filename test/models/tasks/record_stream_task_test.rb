@@ -114,6 +114,18 @@ describe Tasks::RecordStreamTask do
       assert_equal 0, task.stream_resource.missing_seconds
       refute task.update_owner?
     end
+
+    it "updates larger static recordings" do
+      task.stream_resource.stream_recording = build(:stream_recording, url_type: "static")
+      task.status = "processing"
+      refute task.update_owner?
+
+      task.stream_resource.duration -= 1
+      assert task.update_owner?
+
+      task.stream_resource.duration += 2
+      refute task.update_owner?
+    end
   end
 
   describe "#update_owner" do
@@ -143,6 +155,7 @@ describe Tasks::RecordStreamTask do
           assert_equal "processing", resource.status
           assert_equal task.source_size, resource.file_size
           assert_equal task.source_duration / 1000.0, resource.duration
+          assert_equal false, resource.static
           mock.verify
         end
       end
@@ -196,6 +209,22 @@ describe Tasks::RecordStreamTask do
 
       mock_log.verify
       mock_notice.verify
+    end
+
+    it "marks resources as static" do
+      mock = Minitest::Mock.new
+      mock.expect(:call, nil)
+
+      task.stub(:update_owner?, true) do
+        resource.stub(:copy_media, mock) do
+          task.stream_resource.stream_recording = build(:stream_recording, url_type: "static")
+          task.update(status: "complete")
+
+          assert_equal resource.status, "processing"
+          assert_equal true, resource.static
+          mock.verify
+        end
+      end
     end
   end
 

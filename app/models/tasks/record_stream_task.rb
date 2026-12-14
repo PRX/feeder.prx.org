@@ -42,7 +42,11 @@ class Tasks::RecordStreamTask < ::Task
     return true if stream_resource.original_url == source_url
 
     # or must be larger than the existing recording
-    missing_seconds.to_i < stream_resource.missing_seconds.to_i
+    if stream_recording&.static?
+      source_duration.to_f / 1000.0 > stream_resource.duration.to_i
+    else
+      missing_seconds.to_i < stream_resource.missing_seconds.to_i
+    end
   end
 
   def update_owner
@@ -56,6 +60,7 @@ class Tasks::RecordStreamTask < ::Task
       stream_resource.status = "processing"
       stream_resource.file_size = source_size
       stream_resource.duration = source_duration / 1000.0
+      stream_resource.static = !!stream_recording&.static?
       changed = true
     end
 

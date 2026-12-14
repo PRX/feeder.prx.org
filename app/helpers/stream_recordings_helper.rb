@@ -42,7 +42,9 @@ module StreamRecordingsHelper
   end
 
   def stream_status_class(resource)
-    if resource.status_complete? && resource.short?
+    if resource.status_complete? && resource.static?
+      "primary"
+    elsif resource.status_complete? && resource.short?
       "warning"
     elsif resource.status_complete?
       "info"
@@ -61,7 +63,10 @@ module StreamRecordingsHelper
   end
 
   def stream_hour(resource)
-    if resource.start_at && resource.end_at
+    if resource.static? && resource.actual_start_at
+      tz = resource.stream_recording&.time_zone || "UTC"
+      I18n.l(resource.actual_start_at.in_time_zone(tz), format: :time_12_hour_zone)
+    elsif resource.start_at && resource.end_at
       tz = resource.stream_recording&.time_zone || "UTC"
       start_at = [resource.start_at, resource.actual_start_at].compact.max
       end_at = [resource.end_at, resource.actual_end_at].compact.min

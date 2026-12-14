@@ -105,6 +105,7 @@ class StreamResource < ApplicationRecord
   end
 
   def missing_seconds
+    return 0 if static?
     return unless start_at && end_at
 
     if actual_start_at.nil? || actual_end_at.nil?
@@ -125,6 +126,7 @@ class StreamResource < ApplicationRecord
   end
 
   def segmentation
+    return [] if static?
     return [] unless start_at && end_at && actual_start_at && actual_end_at
 
     offset_start = [start_at - actual_start_at, 0].max
@@ -133,6 +135,8 @@ class StreamResource < ApplicationRecord
   end
 
   def segmentation=(seg)
+    return if static?
+
     seg = JSON.safe_parse(seg) if seg.is_a?(String)
 
     # move the actual start, so start_at is this far into the clip
@@ -149,7 +153,11 @@ class StreamResource < ApplicationRecord
   end
 
   def offset_duration
-    segmentation[0]&.last.to_f - offset_start
+    if static?
+      duration
+    else
+      segmentation[0]&.last.to_f - offset_start
+    end
   end
 
   private

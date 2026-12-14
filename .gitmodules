@@ -1,0 +1,3 @@
+[submodule "app/assets/stylesheets/shared-styles"]
+	path = app/assets/stylesheets/shared-styles
+	url = https://github.com/PRX/shared-styles

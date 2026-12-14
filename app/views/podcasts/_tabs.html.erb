@@ -9,8 +9,9 @@
       <% if policy(@podcast).update? %>
         <%= tab_link_to t(".planner"), podcast_planner_path(@podcast) %>
       <% end %>
-      <% if @podcast.stream_recording %>
-        <%= tab_link_to t(".stream"), podcast_stream_path(@podcast) %>
+      <%= tab_link_to podcast_stream_path(@podcast) do %>
+        <%= t(".stream") %>
+        <span class="badge rounded-pill bg-primary"><%= t(".beta") %></span>
       <% end %>
     <% else %>
       <%= tab_link_to t(".metadata"), new_podcast_path, active: true %>

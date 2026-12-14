@@ -8,9 +8,9 @@
       <div class="episode-card-inner">
         <h2 class="episode-card-title">
           <% if clip.status_complete? && policy(clip).update? %>
-            <%= link_to t(".title"), podcast_clip_path(podcast, clip) %>
+            <%= link_to clip.static? ? t(".title_static") : t(".title"), podcast_clip_path(podcast, clip) %>
           <% else %>
-            <%= t(".title") %>
+            <%= clip.static? ? t(".title_static") : t(".title") %>
           <% end %>
         </h2>
 
@@ -18,7 +18,9 @@
           <p class="card-text text-small me-1"><%= stream_hour(clip) %></p>
 
           <span class="badge rounded-pill bg-<%= stream_status_class(clip) %>">
-            <% if clip.status_complete? && clip.short? %>
+            <% if clip.status_complete? && clip.static? %>
+              <%= t(".static_file") %>
+            <% elsif clip.status_complete? && clip.short? %>
               <%= t(".partial_hour") %>
             <% elsif clip.status_complete? %>
               <%= t(".full_hour") %>

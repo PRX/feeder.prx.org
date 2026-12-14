@@ -36,6 +36,16 @@ class ImportUtilsTest < ActiveSupport::TestCase
     _(model.clean_yes_no("")).must_equal false
   end
 
+  it "cleans up file names" do
+    text = "dir/my file name with spaces and & symbols.mp3"
+    assert_equal model.clean_filename(text), "my_file_name_with_spaces_and_symbols.mp3"
+  end
+
+  it "transliterates file names" do
+    text = "my file name with spaces and & symbols and ümlauts.wav  "
+    assert_equal model.clean_filename(text), "my_file_name_with_spaces_and_symbols_and_umlauts.wav"
+  end
+
   it "does not truncate titles" do
     acceptable_title = "a" * 256
     _(model.clean_title(acceptable_title).length).must_equal 256

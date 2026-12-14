@@ -175,13 +175,20 @@ describe StreamResource do
       resource.actual_end_at = resource.end_at - 8.minutes
       assert_equal 9.minutes, resource.missing_seconds
     end
+
+    it "is always 0 for static resources" do
+      resource.actual_start_at = resource.start_at + 1.second
+      assert_equal 1, resource.missing_seconds
+
+      resource.static = true
+      assert_equal 0, resource.missing_seconds
+    end
   end
 
   describe "#segmentation" do
-    let(:res) { Resource.new }
+    let(:res) { StreamResource.new(start_at: "2026-02-06T02:00Z", end_at: "2026-02-06T03:00Z") }
 
     it "calculates the actual start/end offsets" do
-      res = StreamResource.new(start_at: "2026-02-06T02:00Z", end_at: "2026-02-06T03:00Z")
       assert_equal [], res.segmentation
       assert_equal 0, res.offset_start
       assert_equal 0, res.offset_duration
@@ -201,6 +208,20 @@ describe StreamResource do
       assert_equal [[0, 1740]], res.segmentation
       assert_equal 0, res.offset_start
       assert_equal 1740, res.offset_duration
+    end
+
+    it "is always empty for static resources" do
+      res.actual_start_at = "2026-02-06T01:55Z"
+      res.actual_end_at = "2026-02-06T03:05Z"
+      assert_equal [[300, 3900]], res.segmentation
+      assert_equal 300, res.offset_start
+      assert_equal 3600, res.offset_duration
+
+      res.static = true
+      res.duration = 1234
+      assert_equal [], res.segmentation
+      assert_equal 0, res.offset_start
+      assert_equal 1234, res.offset_duration
     end
   end
 
@@ -233,6 +254,17 @@ describe StreamResource do
 
       res.segmentation = "[not json"
       assert_equal [[0, 3600]], res.segmentation
+    end
+
+    it "is ignored for static resources" do
+      res.segmentation = [[300, "ignored"]]
+      assert_equal "2026-02-06T01:55Z".to_time, res.actual_start_at
+      assert_equal "2026-02-06T03:05Z".to_time, res.actual_end_at
+
+      res.static = true
+      res.segmentation = [[999, "ignored"]]
+      assert_equal "2026-02-06T01:55Z".to_time, res.actual_start_at
+      assert_equal "2026-02-06T03:05Z".to_time, res.actual_end_at
     end
   end
 end

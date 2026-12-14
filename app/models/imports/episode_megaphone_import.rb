@@ -1,4 +1,8 @@
+require "text_sanitizer"
+
 class EpisodeMegaphoneImport < EpisodeImport
+  include TextSanitizer
+
   store :config, accessors: [:entry, :audio, :synced_at], coder: JSON
 
   validates :guid, presence: true
@@ -112,12 +116,12 @@ class EpisodeMegaphoneImport < EpisodeImport
     episode.clean_title = clean_title(entry[:clean_title])
     episode.subtitle = clean_string(entry[:subtitle])
     episode.description = clean_text(entry[:summary])
-    episode.episode_number = entry[:episode_number]
-    episode.season_number = entry[:season_number]
-    episode.url = entry[:link]
+    episode.episode_number = clean_string(entry[:episode_number])
+    episode.season_number = clean_string(entry[:season_number])
+    episode.url = clean_url(entry[:link])
     episode.author = person(entry[:author])
     episode.explicit = explicit(entry[:explicit])
-    episode.itunes_type = entry[:episode_type] || "full"
+    episode.itunes_type = clean_string(entry[:episode_type]) || "full"
     episode.categories = ["adfree"] if entry[:ad_free]
 
     episode
@@ -197,7 +201,7 @@ class EpisodeMegaphoneImport < EpisodeImport
 
     # get the filename with version id
     audio_url = megaphone_episode.arrangement_version_url(megaphone_episode.enclosure_url, version_id)
-    audio_filename = megaphone_episode.url_filename(audio_url)
+    audio_filename = clean_url_filename(audio_url)
 
     # now change values we want to have match feeder
     # this should also update the sync log
@@ -230,7 +234,14 @@ class EpisodeMegaphoneImport < EpisodeImport
   end
 
   def upload_path(entry)
-    filename = entry[:original_filename] || (entry[:id] + ".mp3")
+    filename = clean_filename(entry[:original_filename])
+    if filename.blank?
+      filename = if entry[:id].present?
+        entry[:id] + ".mp3"
+      else
+        "audio.mp3"
+      end
+    end
     "#{uploads_prefix}/#{Date.today.strftime("%Y-%m-%d")}/#{SecureRandom.uuid}/#{filename}"
   end
 
