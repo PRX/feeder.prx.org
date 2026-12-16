@@ -21,6 +21,46 @@ class PodcastIntegrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "body", text: /Stubbed Account \(123\)/
   end
 
+  test "shows only YouTube channels from the podcast account" do
+    visible = create(:youtube_credential, account_id: 123, channel_title: "Visible Channel")
+    create(:youtube_credential, account_id: 456, channel_title: "Hidden Channel")
+    revoked = create(:youtube_credential, account_id: 123, channel_title: "Revoked Channel", status: "revoked")
+
+    get podcast_integrations_url(podcast)
+
+    assert_response :success
+    assert_select "a[href='#{visible.channel_url}']", text: "Visible Channel"
+    assert_select "body", text: /Hidden Channel/, count: 0
+    assert_select "body", text: /Needs reconnecting/, count: 1
+    assert_select "form[action='#{podcast_youtube_credential_path(podcast, revoked)}']", count: 1
+    assert_select "form[action='#{podcast_youtube_credentials_path(podcast)}'][data-turbo='false']", count: 2
+  end
+
+  test "hides YouTube channels from podcasts outside the pilot" do
+    create(:youtube_credential, account_id: 123, channel_title: "Visible Channel")
+
+    Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new("production")) do
+      get podcast_integrations_url(podcast)
+    end
+
+    assert_response :success
+    assert_select "body", text: /Visible Channel/, count: 0
+    assert_select "form[action='#{podcast_youtube_credentials_path(podcast)}']", count: 0
+  end
+
+  test "does not offer YouTube connections to read only users" do
+    credential = create(:youtube_credential, account_id: 123)
+
+    ApplicationController.stub_any_instance(:prx_auth_token, build(:read_only_user, account_id: 123)) do
+      get podcast_integrations_url(podcast)
+    end
+
+    assert_response :success
+    assert_select "a[href='#{credential.channel_url}']", count: 1
+    assert_select "form[action='#{podcast_youtube_credentials_path(podcast)}']", count: 0
+    assert_select "form[action='#{podcast_youtube_credential_path(podcast, credential)}']", count: 0
+  end
+
   test "offers credential removal after its podcast is destroyed" do
     key = create(:apple_key, account_id: 123)
     create(:podcast, prx_account_uri: "/api/v1/accounts/123", apple_key: key).destroy!

@@ -10,6 +10,7 @@ Rails.application.routes.draw do
   resources :podcasts do
     resource :integrations, only: [:show, :update], controller: :podcast_integrations
     resources :apple_keys, only: [:create, :destroy]
+    resources :youtube_credentials, only: [:create, :destroy]
     resource :engagement, only: [:show, :update], controller: :podcast_engagement
     resource :player, only: :show, controller: :podcast_player
     resources :imports, only: [:index, :show, :create]
@@ -58,6 +59,7 @@ Rails.application.routes.draw do
   resource :podcast_switcher, only: [:show, :create], controller: :podcast_switcher
   resource :location_search, only: :show
   get "/uploads/signature", to: "uploads#signature", as: :uploads_signature
+  get "/auth/youtube/callback", to: "youtube_oauth_callbacks#show", as: :youtube_oauth_callback
 
   namespace :api do
     scope ":api_version", api_version: "v1", defaults: {format: "hal"} do

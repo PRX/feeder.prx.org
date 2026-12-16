@@ -13,6 +13,7 @@ class AppleKeysController < ApplicationController
     else
       @apple_key.key_pem_b64 = nil
       load_apple_credentials(new_apple_key: @apple_key)
+      load_youtube_credentials
       flash.now[:error] = t(".error")
       render "podcast_integrations/show", status: :unprocessable_entity
     end

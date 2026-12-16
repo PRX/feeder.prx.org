@@ -5,5 +5,6 @@
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
   :passw, :authorization, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :password, :cvv, :cvc,
-  :GoogleAccessId, :Signature # google cloud storage signed url params
+  :GoogleAccessId, :Signature, # google cloud storage signed url params
+  /\Acode\z/, /\Astate\z/ # oauth callback params
 ]

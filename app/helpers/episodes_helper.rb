@@ -42,6 +42,10 @@ module EpisodesHelper
     end
   end
 
+  def youtube_ui_enabled?(podcast_id)
+    Youtube.enabled_for?(podcast_id)
+  end
+
   # Public feeds of the episode with Apple HLS video turned on.
   def episode_apple_hls_feeds(episode)
     return [] unless apple_hls_ui_enabled?(episode&.podcast_id)
@@ -127,7 +131,7 @@ module EpisodesHelper
 
   def episode_medium_options(episode = nil)
     ordered_keys =
-      if episode&.medium_video? || apple_hls_ui_enabled?(episode&.podcast_id)
+      if episode&.medium_video? || apple_hls_ui_enabled?(episode&.podcast_id) || youtube_ui_enabled?(episode&.podcast_id)
         %w[audio uncut video passthru override]
       else
         %w[audio uncut passthru override]

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -626,6 +626,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000001) do
     t.string "url"
     t.index ["episode_id"], name: "index_transcripts_on_episode_id"
     t.index ["guid"], name: "index_transcripts_on_guid", unique: true
+  end
+
+  create_table "youtube_credentials", force: :cascade do |t|
+    t.text "access_token"
+    t.datetime "access_token_expires_at"
+    t.bigint "account_id", null: false
+    t.string "channel_id", null: false
+    t.string "channel_title"
+    t.bigint "connected_by_user_id"
+    t.datetime "created_at", null: false
+    t.string "long_uploads_status"
+    t.text "refresh_token"
+    t.string "scopes"
+    t.integer "status", default: 0, null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "channel_id"], name: "index_youtube_credentials_on_account_id_and_channel_id", unique: true
   end
 
   add_foreign_key "apple_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"

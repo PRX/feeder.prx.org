@@ -14,4 +14,10 @@ module PodcastIntegrationsPage
       .distinct
       .pluck("apple_show_feed_bindings.apple_show_id")
   end
+
+  def load_youtube_credentials
+    @youtube_credentials = policy_scope(Youtube::Credential)
+      .for_account(@podcast.account_id)
+      .order(:created_at)
+  end
 end

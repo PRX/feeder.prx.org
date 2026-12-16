@@ -73,6 +73,10 @@ PODPING_AUTH_TOKEN=
 # OpenStreetMap links, defaults to https://www.openstreetmap.org
 # OSM_URL=
 
+# YouTube publishing, using a Google Cloud OAuth client (blank to disable)
+# YOUTUBE_CLIENT_ID=
+# YOUTUBE_CLIENT_SECRET=
+
 # RSS settings
 # FEEDER_GENERATOR=
 # FEEDER_STORAGE_BUCKET=

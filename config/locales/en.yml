@@ -350,6 +350,10 @@ en:
             url:
               not_audio: Not an audio stream
               unreachable: Unreachable stream url
+        youtube/credential:
+          attributes:
+            base:
+              revoke_failed: Unable to revoke access with Google. Please try again.
   # form/model helpers
   helpers:
     application:
@@ -1516,6 +1520,20 @@ en:
       required: cannot be removed while this podcast has connected Apple shows
       inaccessible: "cannot access the connected Apple shows: %{show_ids}"
       verification_failed: could not be verified with Apple Podcasts Connect
+    youtube_credentials:
+      title: YouTube Channels
+      description: Channels belong to PRX account %{account_name} (%{account_id}) and are available to every podcast in that account.
+      empty: No YouTube channels are connected to this account yet.
+      connect: Connect a YouTube Channel
+      reconnect: Reconnect
+      revoked: Needs reconnecting
+      revoked_help: Google no longer accepts this connection. Reconnect the channel to keep publishing to it.
+      long_uploads:
+        eligible_html: This channel can only upload videos up to 15 minutes long. Verify it at <a href="https://www.youtube.com/verify" target="_blank" rel="noopener">youtube.com/verify</a>, then reconnect it.
+        disallowed: This channel can only upload videos up to 15 minutes long.
+      remove: Remove
+      remove_confirm: Remove this YouTube channel from the PRX account? Access to it will be revoked with Google.
+      terms_html: This uses YouTube API Services. By connecting a channel you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>, and the <a href="http://www.google.com/policies/privacy" target="_blank" rel="noopener">Google Privacy Policy</a> applies. You can revoke access at any time by removing the channel here, or from your <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener">Google security settings</a>.
   apple_keys:
     create:
       notice: Apple credential uploaded
@@ -1523,6 +1541,20 @@ en:
     destroy:
       notice: Apple credential removed
       error: Unable to remove Apple credential
+  youtube_credentials:
+    destroy:
+      notice: YouTube channel removed
+      error: Unable to remove YouTube channel
+  youtube_oauth_callbacks:
+    show:
+      notice: "Connected YouTube channel %{channel}"
+      denied: The YouTube channel was not connected, because access was not granted.
+      invalid_state: That YouTube connection request is no longer valid. Please try connecting again.
+      errors:
+        exchange_failed: Unable to finish connecting with Google. Please try again.
+        missing_scope: The YouTube channel was not connected, because permission to manage its videos was not granted.
+        no_channel: That Google account does not have a YouTube channel.
+        channel_lookup_failed: Unable to read the YouTube channel. Please try again.
   podcast_clips:
     attach:
       alert: Something went horribly wrong
