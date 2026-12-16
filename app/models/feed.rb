@@ -5,6 +5,7 @@ class Feed < ApplicationRecord
   include FeedAdZone
   include FeedITunesCategory
   include FeedApple
+  include FeedYoutube
 
   DEFAULT_FILE_NAME = "feed-rss.xml".freeze
 

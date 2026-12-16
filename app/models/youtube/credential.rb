@@ -20,6 +20,8 @@ module Youtube
       end
     end
 
+    has_many :channel_feed_bindings, class_name: "Youtube::ChannelFeedBinding", inverse_of: :credential
+
     enum :status, {active: 0, revoked: 1}
 
     encrypts :refresh_token
@@ -28,7 +30,7 @@ module Youtube
     validates :account_id, presence: true
     validates :channel_id, presence: true, uniqueness: {scope: :account_id}
 
-    before_destroy :revoke_grant
+    before_destroy :protect_connected_credential, :revoke_grant
 
     scope :for_account, ->(account_id) { where(account_id: account_id) }
 
@@ -124,7 +126,35 @@ module Youtube
       "https://www.youtube.com/channel/#{channel_id}"
     end
 
+    # The feeds publishing to the channel
+    def connected_feeds
+      Feed.where(id: channel_feed_bindings.select(:feed_id))
+    end
+
+    def in_use?
+      channel_feed_bindings.exists?
+    end
+
+    def playlists
+      api.my_playlists
+    end
+
+    # Categories are the same for every channel, so one lookup serves them all
+    def video_categories
+      Rails.cache.fetch("youtube/video_categories", expires_in: 1.day) do
+        api.video_categories.map { |category| [category.title, category.id] }
+      end
+    end
+
     private
+
+    # Disconnect its feeds first, so none is left publishing to nothing
+    def protect_connected_credential
+      return unless in_use?
+
+      errors.add(:base, :in_use)
+      throw :abort
+    end
 
     # YouTube's developer policies require revoking the grant on disconnect
     def revoke_grant

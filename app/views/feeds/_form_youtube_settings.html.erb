@@ -1,0 +1,106 @@
+<% settings = feed.youtube_settings %>
+<% channel = settings.credential %>
+<% config = settings.config %>
+<% publishing = config&.persisted? && feed.publish_youtube? %>
+<% expanded = settings.binding.present? || settings.errors.any? %>
+
+<div class="card collapsible_card shadow border-0 mt-3 mb-0" data-controller="youtube-settings"
+  data-youtube-settings-url-value="<%= podcast_feed_youtube_connection_path(podcast, feed) %>">
+  <div class="card-header card-header-light">
+    <a data-bs-toggle="collapse" href="#youtube-settings-card" role="button"
+      aria-expanded="<%= expanded %>" aria-controls="youtube-settings-card" class="<%= "collapsed" unless expanded %>">
+      <h2 class="card-title h5 mb-0"><%= t(".title") %></h2>
+      <span class="material-icons expanded_icon">expand_less</span>
+      <span class="material-icons collapsed_icon">expand_more</span>
+    </a>
+  </div>
+
+  <div id="youtube-settings-card" class="collapse <%= "show" if expanded %>">
+    <div class="card-body">
+      <% if settings.errors[:base].any? %>
+        <div class="alert alert-danger lh-sm" role="alert"><%= settings.errors[:base].to_sentence %></div>
+      <% end %>
+
+      <% if settings.credentials.empty? %>
+        <div class="alert alert-info lh-sm mb-0" role="status">
+          <%= t(".no_channels_html", href: podcast_integrations_path(podcast)) %>
+        </div>
+      <% else %>
+        <%= form.fields_for :youtube_settings, settings do |youtube| %>
+          <div class="form-floating input-group mb-3">
+            <%= youtube.select :credential_id, youtube_credential_options(settings), {include_blank: true},
+                  data: {youtube_settings_target: "channelSelect", action: "youtube-settings#sync"} %>
+            <%= youtube.label :credential_id %>
+            <%= field_help_text t(".help.credential_id") %>
+          </div>
+
+          <% if channel&.revoked? %>
+            <div class="alert alert-warning lh-sm" role="status">
+              <%= t(".revoked_html", href: podcast_integrations_path(podcast)) %>
+            </div>
+          <% end %>
+
+          <div class="<%= "d-none" unless settings.connected? %>" data-youtube-settings-target="connectedOnly">
+            <%# pass the failed save's errors so the loaded fields keep them %>
+            <% frame_errors = settings.errors.to_hash.slice(:playlist_id, :category_id).presence %>
+            <% frame_params = settings.connected? ? {credential_id: settings.credential_id, playlist_id: settings.playlist_id, category_id: settings.category_id, errors: frame_errors} : {} %>
+            <%= turbo_frame_tag dom_id(feed, :youtube_connection), loading: "lazy",
+                  src: (podcast_feed_youtube_connection_path(podcast, feed, frame_params) if settings.connected?),
+                  data: {youtube_settings_target: "frame"} do %>
+              <%= render "youtube_connection_fields", feed: feed, settings: settings, youtube: youtube,
+                    playlists: [], categories: [], loading: true, lookup_failed: false %>
+            <% end %>
+
+            <div class="form-floating input-group mb-3">
+              <%= youtube.select :privacy_status, youtube_setting_options(:privacy_status, Youtube::Config::PRIVACY_STATUSES), {include_blank: true} %>
+              <%= youtube.label :privacy_status %>
+              <%= field_help_text t(".help.privacy_status") %>
+            </div>
+
+            <div class="form-floating input-group mb-3">
+              <%= youtube.select :on_unpublish, youtube_setting_options(:on_unpublish, Youtube::Config.on_unpublishes.keys), {include_blank: true} %>
+              <%= youtube.label :on_unpublish %>
+              <%= field_help_text t(".help.on_unpublish") %>
+            </div>
+
+            <div class="form-floating input-group mb-3">
+              <%= youtube.select :on_media_change, youtube_setting_options(:on_media_change, Youtube::Config.on_media_changes.keys) %>
+              <%= youtube.label :on_media_change %>
+              <%= field_help_text t(".help.on_media_change") %>
+            </div>
+
+            <% %i[made_for_kids contains_synthetic_media paid_product_placement notify_subscribers publish_enabled].each do |option| %>
+              <div class="form-check mb-2 lh-sm">
+                <%= youtube.check_box option %>
+                <div class="d-flex align-items-center">
+                  <%= youtube.label option %>
+                  <%= help_text t(".help.#{option}") %>
+                </div>
+              </div>
+            <% end %>
+
+            <p class="small text-muted mt-3 mb-0"><%= t(".upload_notice_html") %></p>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <p class="status-text lh-sm">
+        <strong class="d-block mb-0"><%= t(".status") %></strong>
+        <% if settings.binding&.persisted? %>
+          <span class="text-muted"><%= link_to settings.binding.credential.channel_title.presence || settings.binding.channel_id, settings.binding.credential.channel_url, target: "_blank", rel: "noopener" %></span>
+        <% end %>
+      </p>
+      <% if settings.binding&.persisted? && settings.binding.credential.revoked? %>
+        <span class="badge bg-danger"><%= t(".needs_reconnecting") %></span>
+      <% elsif publishing %>
+        <span class="badge bg-success"><%= t(".publishing") %></span>
+      <% elsif settings.binding&.persisted? %>
+        <span class="badge bg-secondary"><%= t(".paused") %></span>
+      <% else %>
+        <span class="badge bg-secondary"><%= t(".not_connected") %></span>
+      <% end %>
+    </div>
+  </div>
+</div>

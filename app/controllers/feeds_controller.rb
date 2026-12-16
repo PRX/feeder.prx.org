@@ -112,7 +112,9 @@ class FeedsController < ApplicationController
 
   # Only allow a list of trusted parameters through.
   def feed_params
-    params.fetch(:feed, {}).permit(:slug, apple_settings: Apple::FeedSettings::ATTRIBUTES).merge(nilified_feed_params)
+    params.fetch(:feed, {})
+      .permit(:slug, apple_settings: Apple::FeedSettings::ATTRIBUTES, youtube_settings: Youtube::FeedSettings::ATTRIBUTES)
+      .merge(nilified_feed_params)
   end
 
   def nilified_feed_params

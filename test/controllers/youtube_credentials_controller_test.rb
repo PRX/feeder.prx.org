@@ -85,6 +85,20 @@ class YoutubeCredentialsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Unable to revoke access with Google. Please try again.", flash[:alert]
   end
 
+  test "keeps a channel a feed publishes to" do
+    credential = create(:youtube_credential, account_id: 123)
+    create(:youtube_channel_feed_binding, feed: podcast.default_feed, credential: credential)
+    revoke = stub_request(:post, Youtube::Oauth::REVOKE_URL).to_return(status: 200, body: "{}")
+
+    assert_no_difference "Youtube::Credential.count" do
+      delete podcast_youtube_credential_url(podcast, credential)
+    end
+
+    assert_not_requested revoke
+    assert_redirected_to podcast_integrations_url(podcast)
+    assert_equal "Disconnect this channel from its feeds before removing it.", flash[:alert]
+  end
+
   test "does not remove a channel from another account" do
     credential = create(:youtube_credential, account_id: 456)
 

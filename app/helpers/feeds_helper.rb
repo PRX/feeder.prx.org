@@ -32,6 +32,39 @@ module FeedsHelper
     end
   end
 
+  def youtube_credential_options(settings)
+    settings.credentials.map do |credential|
+      title = credential.channel_title.presence || credential.channel_id
+      label = credential.revoked? ? t("feeds.form_youtube_settings.channels.revoked", title: title) : title
+      [label, credential.id.to_s]
+    end
+  end
+
+  # The saved and selected playlists stay selectable when YouTube's list lacks them.
+  def youtube_playlist_options(settings, playlists)
+    choices = playlists.map do |playlist|
+      label = playlist.podcast ? t("feeds.form_youtube_settings.playlists.podcast", title: playlist.title) : playlist.title
+      [label, playlist.id]
+    end
+    saved = {settings.playlist_id_was => settings.playlist_title_was}
+    youtube_kept_options(choices, [settings.playlist_id_was, settings.playlist_id], saved)
+  end
+
+  def youtube_category_options(settings, categories)
+    youtube_kept_options(categories.dup, [settings.category_id_was, settings.category_id])
+  end
+
+  def youtube_kept_options(choices, values, labels = {})
+    values.compact_blank.uniq.each do |value|
+      choices.prepend([labels[value].presence || value, value]) unless choices.any? { |_, id| id == value }
+    end
+    choices
+  end
+
+  def youtube_setting_options(setting, values)
+    values.map { |value| [t("feeds.form_youtube_settings.#{setting}.#{value}"), value] }
+  end
+
   def episode_offset_options
     I18n.t("feeds.helper.episode_offset_options").invert.to_a
   end

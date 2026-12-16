@@ -36,6 +36,18 @@ class PodcastIntegrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{podcast_youtube_credentials_path(podcast)}'][data-turbo='false']", count: 2
   end
 
+  test "lists the feeds of a YouTube channel in place of removing it" do
+    credential = create(:youtube_credential, account_id: 123)
+    feed = create(:public_feed, podcast: podcast, label: "Video Feed")
+    create(:youtube_channel_feed_binding, feed: feed, credential: credential)
+
+    get podcast_integrations_url(podcast)
+
+    assert_response :success
+    assert_select "a[href='#{podcast_feed_path(podcast, feed)}']", text: /Video Feed/
+    assert_select "form[action='#{podcast_youtube_credential_path(podcast, credential)}']", count: 0
+  end
+
   test "hides YouTube channels from podcasts outside the pilot" do
     create(:youtube_credential, account_id: 123, channel_title: "Visible Channel")
 

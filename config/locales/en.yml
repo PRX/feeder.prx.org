@@ -302,6 +302,15 @@ en:
             hls_enabled:
               requires_connection: HLS video requires an Apple show connection
               eligibility_unavailable: Could not check Apple video eligibility for this show
+        youtube/feed_settings:
+          attributes:
+            base:
+              not_enabled: YouTube publishing is not available for this podcast
+            credential_id:
+              unavailable: is not a channel connected to this podcast's account
+            playlist_id:
+              not_found: is not a playlist of this channel
+              lookup_failed: could not be checked with YouTube. Please try again
   activerecord:
     errors:
       messages:
@@ -354,6 +363,20 @@ en:
           attributes:
             base:
               revoke_failed: Unable to revoke access with Google. Please try again.
+              in_use: Disconnect this channel from its feeds before removing it.
+        youtube/channel_feed_binding:
+          attributes:
+            feed:
+              not_connectable: can't publish to YouTube
+            credential:
+              wrong_account: belongs to a different account
+              channel_taken: is already used by %{label}. A podcast can publish to a channel from one feed
+        youtube/config:
+          attributes:
+            privacy_status:
+              blank: must be chosen to publish to YouTube
+            on_unpublish:
+              blank: must be chosen to publish to YouTube
   # form/model helpers
   helpers:
     application:
@@ -371,6 +394,18 @@ en:
       megaphone/config:
         publish_enabled: Enable publishing to Megaphone
         sync_blocks_rss: Episodes must publish to Megaphone before the public feed
+      youtube/feed_settings:
+        credential_id: YouTube Channel
+        playlist_id: Playlist
+        category_id: Category
+        privacy_status: Video Privacy
+        on_unpublish: When an Episode Leaves the Feed
+        on_media_change: When an Episode's Video is Replaced
+        made_for_kids: Videos are made for kids
+        contains_synthetic_media: Videos contain altered or synthetic content
+        paid_product_placement: Videos contain paid promotion
+        notify_subscribers: Notify channel subscribers of new videos
+        publish_enabled: Enable publishing to YouTube
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -1014,6 +1049,43 @@ en:
         publish_enabled: Enable publishing this feed's episodes to Apple Podcasts Connect.
         sync_blocks_rss: Require Apple publishing to succeed before public RSS publishing continues.
         hls_enabled: Deliver this feed's HLS video to Apple Podcasts. Turning this off stops Feeder managing the video and leaves video already on Apple in place.
+    form_youtube_settings:
+      title: YouTube Settings
+      status: YouTube Status
+      publishing: Publishing
+      paused: Paused
+      not_connected: Not connected
+      needs_reconnecting: Needs reconnecting
+      no_channels_html: No YouTube channels are connected to this podcast's account. Connect one on the <a href="%{href}">Integrations</a> tab.
+      revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
+      lookup_failed: Failed to load playlists and categories from YouTube.
+      upload_notice_html: With publishing enabled, saving uploads this feed's video episodes to YouTube as they are released. By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">https://www.youtube.com/t/terms</a>. Please be sure not to violate others' copyright or privacy rights.
+      channels:
+        revoked: "%{title} (needs reconnecting)"
+      playlists:
+        podcast: "%{title} (podcast)"
+      privacy_status:
+        public: Public
+        unlisted: Unlisted
+        private: Private
+      on_unpublish:
+        make_private: Make its video private
+        leave: Leave its video as it is
+      on_media_change:
+        flag: Mark the YouTube video as outdated
+        replace: Upload the new video and make the old one private
+      help:
+        credential_id: The YouTube channel this feed's video episodes are published to. Channels are connected on the podcast's Integrations tab.
+        playlist_id: Optionally add each video to one of the channel's playlists.
+        category_id: Optionally set the YouTube category of each video.
+        privacy_status: Who can see a video on YouTube once its episode is released. Until then it is uploaded as private.
+        on_unpublish: What happens to a video on YouTube when its episode is unpublished, deleted or removed from this feed.
+        on_media_change: YouTube can't replace the file of a video, so new media means a new video with a new link. Choose whether that happens automatically.
+        made_for_kids: Declare this feed's videos as made for kids. YouTube requires this to be set for every video.
+        contains_synthetic_media: Disclose that these videos contain realistic altered or synthetic content.
+        paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements.
+        notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
+        publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
       title: Audio Format
       help:
@@ -1533,6 +1605,7 @@ en:
         disallowed: This channel can only upload videos up to 15 minutes long.
       remove: Remove
       remove_confirm: Remove this YouTube channel from the PRX account? Access to it will be revoked with Google.
+      used_by: "Used by:"
       terms_html: This uses YouTube API Services. By connecting a channel you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>, and the <a href="http://www.google.com/policies/privacy" target="_blank" rel="noopener">Google Privacy Policy</a> applies. You can revoke access at any time by removing the channel here, or from your <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener">Google security settings</a>.
   apple_keys:
     create:

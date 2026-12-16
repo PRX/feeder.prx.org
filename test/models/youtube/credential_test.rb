@@ -185,6 +185,22 @@ describe Youtube::Credential do
       assert_equal ["Unable to revoke access with Google. Please try again."], credential.errors.full_messages
     end
 
+    it "stays while a feed publishes to its channel" do
+      revoke = stub_revoke
+      podcast = create(:podcast, prx_account_uri: "/api/v1/accounts/123")
+      credential = create(:youtube_credential, account_id: 123)
+      binding = create(:youtube_channel_feed_binding, feed: podcast.default_feed, credential: credential)
+
+      refute credential.destroy
+      assert_includes credential.errors.details[:base], {error: :in_use}
+      assert_equal [podcast.default_feed], credential.connected_feeds.to_a
+      assert_not_requested revoke
+
+      binding.destroy
+      assert credential.reload.destroy
+      assert_requested revoke
+    end
+
     it "removes a credential that has no tokens left" do
       credential = create(:youtube_credential, status: "revoked", refresh_token: nil, access_token: nil)
 

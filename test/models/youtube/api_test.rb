@@ -3,6 +3,7 @@ require "test_helper"
 describe Youtube::Api do
   let(:api) { Youtube::Api.new(access_token: "access-1") }
   let(:channels_url) { "https://youtube.googleapis.com/youtube/v3/channels" }
+  let(:json) { {"Content-Type" => "application/json"} }
 
   describe "#my_channels" do
     it "lists the channels of the token" do
@@ -53,6 +54,67 @@ describe Youtube::Api do
 
       assert err.unauthorized?
       assert_nil err.reason
+    end
+  end
+
+  describe "playlists" do
+    let(:playlists_url) { "https://youtube.googleapis.com/youtube/v3/playlists" }
+
+    def playlist(id, title, podcast_status: nil)
+      {id: id, snippet: {title: title, channelId: "UC123"}, status: {privacyStatus: "public", podcastStatus: podcast_status}.compact}
+    end
+
+    it "lists every page of the token's playlists" do
+      first = stub_request(:get, playlists_url)
+        .with(query: {mine: "true", part: "snippet,status", maxResults: "50"})
+        .to_return(status: 200, body: {items: [playlist("PL1", "Show", podcast_status: "enabled")], nextPageToken: "page-2"}.to_json, headers: json)
+      second = stub_request(:get, playlists_url)
+        .with(query: {mine: "true", part: "snippet,status", maxResults: "50", pageToken: "page-2"})
+        .to_return(status: 200, body: {items: [playlist("PL2", "Extras")]}.to_json, headers: json)
+
+      playlists = api.my_playlists
+
+      assert_requested first
+      assert_requested second
+      assert_equal %w[PL1 PL2], playlists.map(&:id)
+      assert_equal %w[Show Extras], playlists.map(&:title)
+      assert_equal [true, false], playlists.map(&:podcast)
+      assert_equal "UC123", playlists.first.channel_id
+    end
+
+    it "stops paging through a very long list" do
+      req = stub_request(:get, playlists_url).with(query: hash_including(mine: "true"))
+        .to_return(status: 200, body: {items: [playlist("PL1", "Show")], nextPageToken: "more"}.to_json, headers: json)
+
+      api.my_playlists
+
+      assert_requested req, times: Youtube::Api::MAX_PLAYLIST_PAGES
+    end
+
+    it "finds a playlist by id" do
+      stub_request(:get, playlists_url).with(query: {id: "PL1", part: "snippet,status"})
+        .to_return(status: 200, body: {items: [playlist("PL1", "Show")]}.to_json, headers: json)
+      stub_request(:get, playlists_url).with(query: {id: "PLgone", part: "snippet,status"})
+        .to_return(status: 200, body: {items: []}.to_json, headers: json)
+
+      assert_equal "Show", api.playlist("PL1").title
+      assert_nil api.playlist("PLgone")
+    end
+  end
+
+  describe "#video_categories" do
+    it "lists the categories a video can be given" do
+      items = [
+        {id: "22", snippet: {title: "People & Blogs", assignable: true}},
+        {id: "30", snippet: {title: "Movies", assignable: false}}
+      ]
+      stub_request(:get, "https://youtube.googleapis.com/youtube/v3/videoCategories")
+        .with(query: {part: "snippet", regionCode: "US"})
+        .to_return(status: 200, body: {items: items}.to_json, headers: json)
+
+      categories = api.video_categories
+
+      assert_equal [["22", "People & Blogs"]], categories.map { |category| [category.id, category.title] }
     end
   end
 end

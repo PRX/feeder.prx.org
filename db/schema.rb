@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_000004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -628,6 +628,35 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
     t.index ["guid"], name: "index_transcripts_on_guid", unique: true
   end
 
+  create_table "youtube_channel_feed_bindings", force: :cascade do |t|
+    t.string "channel_id", null: false
+    t.datetime "created_at", null: false
+    t.bigint "credential_id", null: false
+    t.bigint "feed_id", null: false
+    t.string "playlist_id"
+    t.string "playlist_title"
+    t.datetime "updated_at", null: false
+    t.index ["credential_id"], name: "index_youtube_channel_feed_bindings_on_credential_id"
+    t.index ["feed_id"], name: "index_youtube_channel_feed_bindings_on_feed_id", unique: true
+  end
+
+  create_table "youtube_configs", force: :cascade do |t|
+    t.string "category_id"
+    t.boolean "contains_synthetic_media", default: false, null: false
+    t.datetime "created_at", null: false
+    t.bigint "feed_id", null: false
+    t.boolean "made_for_kids", default: false, null: false
+    t.boolean "notify_subscribers", default: true, null: false
+    t.string "on_media_change", default: "flag", null: false
+    t.string "on_unpublish"
+    t.boolean "paid_product_placement", default: false, null: false
+    t.string "privacy_status"
+    t.datetime "publish_after"
+    t.boolean "publish_enabled", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.index ["feed_id"], name: "index_youtube_configs_on_feed_id", unique: true
+  end
+
   create_table "youtube_credentials", force: :cascade do |t|
     t.text "access_token"
     t.datetime "access_token_expires_at"
@@ -665,4 +694,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000002) do
   add_foreign_key "publishing_queue_items", "podcasts"
   add_foreign_key "stream_recordings", "podcasts"
   add_foreign_key "stream_resources", "stream_recordings"
+  add_foreign_key "youtube_channel_feed_bindings", "feeds"
+  add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
+  add_foreign_key "youtube_configs", "feeds"
 end
