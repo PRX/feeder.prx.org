@@ -1,0 +1,177 @@
+require "test_helper"
+
+describe Youtube::Video do
+  let(:episode) { create(:hls_video_episode) }
+  let(:feed) { episode.podcast.default_feed }
+  let(:credential) { create(:youtube_credential, account_id: episode.podcast.account_id, channel_id: "UC1") }
+  let(:video) { create(:youtube_video, episode: episode, credential: credential) }
+
+  describe ".create_for!" do
+    it "makes a pending video of the episode's file for the feed's channel" do
+      create(:youtube_channel_feed_binding, feed: feed, credential: credential)
+
+      video = Youtube::Video.create_for!(episode, feed)
+
+      assert video.pending?
+      assert_equal "UC1", video.channel_id
+      assert_equal credential, video.credential
+      assert_equal feed, video.feed
+      assert_equal episode.uncut.guid, video.source_guid
+      assert_equal episode.uncut.id, video.source_media_resource_id
+      assert_equal episode.uncut.file_size, video.source_size
+      assert_equal "original", video.source_kind
+      assert_equal [[1.23, 4.56]], video.source_segmentation
+      assert_equal video, episode.youtube_video("UC1")
+    end
+  end
+
+  it "has one current video for an episode on a channel" do
+    video
+
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      create(:youtube_video, episode: episode, credential: credential)
+    end
+
+    video.update!(superseded_at: Time.current)
+    replacement = create(:youtube_video, episode: episode, credential: credential)
+
+    assert_equal replacement, episode.youtube_video("UC1")
+    assert_equal 2, episode.youtube_videos.count
+  end
+
+  it "encrypts its upload session" do
+    video.update!(upload_session_uri: "https://youtube.googleapis.com/upload?upload_id=secret")
+
+    stored = Youtube::Video.connection.select_value("SELECT upload_session_uri FROM youtube_videos WHERE id = #{video.id}")
+
+    refute_includes stored, "secret"
+    assert_equal "https://youtube.googleapis.com/upload?upload_id=secret", video.reload.upload_session_uri
+  end
+
+  it "links to the video once it has an id" do
+    assert_nil video.url
+
+    video.video_id = "abc123"
+
+    assert_equal "https://www.youtube.com/watch?v=abc123", video.url
+  end
+
+  it "keeps its row when its credential is removed" do
+    stub_request(:post, Youtube::Oauth::REVOKE_URL).to_return(status: 200, body: "{}")
+    video
+
+    assert credential.destroy
+    assert_nil video.reload.credential_id
+  end
+
+  describe "#source" do
+    it "is the episode's file while that is still the one it was made from" do
+      assert_equal episode.uncut, video.source
+
+      video.source_guid = "an-older-file"
+
+      assert_nil video.source
+    end
+  end
+
+  describe "#uploadable?" do
+    it "is for videos that have not finished uploading" do
+      assert video.uploadable?
+      assert Youtube::Video.new(status: "uploading").uploadable?
+      refute Youtube::Video.new(status: "processing").uploadable?
+      refute Youtube::Video.new(status: "failed").uploadable?
+      refute Youtube::Video.new(status: "pending", superseded_at: Time.current).uploadable?
+    end
+  end
+
+  describe "the lease" do
+    it "is held by one worker at a time" do
+      other = Youtube::Video.find(video.id)
+
+      assert video.claim_lease
+      refute other.claim_lease
+      assert_equal 1, Youtube::Video.leased.count
+
+      video.release_lease
+
+      assert_nil video.lock_token
+      assert_equal 0, Youtube::Video.leased.count
+      assert other.claim_lease
+    end
+
+    it "can be taken once it has expired" do
+      other = Youtube::Video.find(video.id)
+      assert video.claim_lease
+
+      travel Youtube::Video::LEASE + 1.minute do
+        assert other.claim_lease
+      end
+    end
+
+    it "is kept by reporting progress" do
+      assert video.claim_lease
+
+      travel 8.minutes do
+        assert video.record_progress(1024)
+      end
+
+      travel 12.minutes do
+        refute Youtube::Video.find(video.id).claim_lease
+      end
+      assert_equal 1024, video.reload.bytes_uploaded
+    end
+
+    it "tells a worker that lost it to stop" do
+      other = Youtube::Video.find(video.id)
+      assert video.claim_lease
+
+      travel Youtube::Video::LEASE + 1.minute do
+        assert other.claim_lease
+        refute video.record_progress(2048)
+
+        video.release_lease
+        assert_equal other.lock_token, Youtube::Video.find(video.id).lock_token
+      end
+      assert_equal 0, video.reload.bytes_uploaded
+    end
+  end
+
+  describe "#retry_later!" do
+    it "waits longer after each failure" do
+      freeze_time do
+        video.retry_later!("YouTube is down")
+
+        assert_equal "YouTube is down", video.last_error
+        assert_equal 1, video.error_count
+        assert_equal 2.minutes.from_now, video.retry_after
+        assert video.waiting?
+        assert video.pending?
+
+        video.retry_later!("YouTube is down")
+        assert_equal 4.minutes.from_now, video.retry_after
+
+        video.update!(error_count: 20)
+        video.retry_later!("YouTube is down")
+        assert_equal Youtube::Video::MAX_RETRY_WAIT.from_now, video.retry_after
+
+        video.retry_later!("Channel limit", wait: 1.hour)
+        assert_equal 1.hour.from_now, video.retry_after
+      end
+    end
+  end
+
+  describe "#fail!" do
+    it "stops with a reason" do
+      video.update!(upload_session_uri: "https://example.com/session", retry_after: 1.hour.from_now)
+
+      video.fail!("invalidTitle", "The title is not valid")
+
+      assert video.failed?
+      assert_equal "invalidTitle", video.failure_reason
+      assert_equal "The title is not valid", video.last_error
+      assert_nil video.retry_after
+      assert_nil video.upload_session_uri
+      refute video.uploadable?
+    end
+  end
+end

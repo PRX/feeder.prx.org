@@ -21,6 +21,7 @@ module Youtube
     end
 
     has_many :channel_feed_bindings, class_name: "Youtube::ChannelFeedBinding", inverse_of: :credential
+    has_many :videos, class_name: "Youtube::Video", inverse_of: :credential, dependent: :nullify
 
     enum :status, {active: 0, revoked: 1}
 
@@ -112,6 +113,11 @@ module Youtube
       raise RevokedError, "YouTube channel #{channel_id} must be reconnected"
     end
 
+    # Have the next call refresh the token, after YouTube turned it down
+    def expire_access_token!
+      update!(access_token_expires_at: nil)
+    end
+
     # The tokens are useless once Google stops honoring the grant
     def mark_revoked!
       update!(status: :revoked, refresh_token: nil, access_token: nil, access_token_expires_at: nil)
@@ -120,6 +126,12 @@ module Youtube
     # YouTube only allows videos over 15 minutes from verified channels
     def long_uploads?
       long_uploads_status == "allowed"
+    end
+
+    # Read the channel's title and upload limits again
+    def refresh_channel!
+      channel = api.my_channels.find { |found| found.id == channel_id }
+      update!(channel_title: channel.title, long_uploads_status: channel.long_uploads_status) if channel
     end
 
     def channel_url

@@ -209,6 +209,36 @@ describe Youtube::Credential do
     end
   end
 
+  describe "#refresh_channel!" do
+    it "reads the channel's upload limits again" do
+      credential = create(:youtube_credential, channel_id: "UC123", long_uploads_status: "eligible")
+      stub_channels([{id: "UC123", snippet: {title: "Renamed"}, status: {longUploadsStatus: "allowed"}}])
+
+      credential.refresh_channel!
+
+      assert credential.reload.long_uploads?
+      assert_equal "Renamed", credential.channel_title
+    end
+
+    it "keeps what it knows when the channel is not returned" do
+      credential = create(:youtube_credential, channel_id: "UC123", long_uploads_status: "eligible")
+      stub_channels([])
+
+      credential.refresh_channel!
+
+      assert_equal "eligible", credential.reload.long_uploads_status
+    end
+  end
+
+  it "refreshes a token that was turned down" do
+    credential = create(:youtube_credential)
+    stub_token({access_token: "access-2"})
+
+    credential.expire_access_token!
+
+    assert_equal "access-2", credential.fresh_access_token
+  end
+
   it "is unique to an account and channel" do
     create(:youtube_credential, account_id: 123, channel_id: "UC123")
 

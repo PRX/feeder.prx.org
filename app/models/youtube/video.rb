@@ -1,0 +1,103 @@
+# frozen_string_literal: true
+
+module Youtube
+  # A video uploaded to YouTube for an episode, and what is known of it there.
+  # A replaced video keeps its row, superseded by the one that replaced it.
+  class Video < ApplicationRecord
+    # How long a worker holds a video without reporting progress
+    LEASE = 10.minutes
+    MAX_RETRY_WAIT = 6.hours
+
+    belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_videos
+    belongs_to :feed, -> { with_deleted }, class_name: "::Feed", optional: true
+    belongs_to :credential, class_name: "Youtube::Credential", optional: true, inverse_of: :videos
+
+    # failure_reason holds why a failed video failed: YouTube's own reason
+    # for a failed upload, or the reason of the API error that stopped it
+    enum :status, %w[pending uploading processing ready published archived failed rejected missing].to_enum_h
+
+    encrypts :upload_session_uri
+
+    validates :channel_id, presence: true
+
+    scope :current, -> { where(superseded_at: nil) }
+    scope :leased, -> { where("youtube_videos.locked_until > ?", Time.current) }
+
+    # A pending video of the episode's current file, for the feed's channel
+    def self.create_for!(episode, feed)
+      binding = feed.youtube_channel_feed_binding
+      source = episode.youtube_source
+
+      create!(
+        episode: episode,
+        feed: feed,
+        credential: binding.credential,
+        channel_id: binding.channel_id,
+        source_media_resource_id: source.id,
+        source_guid: source.guid,
+        source_size: source.file_size,
+        source_segmentation: source.segmentation
+      )
+    end
+
+    def url
+      "https://www.youtube.com/watch?v=#{video_id}" if video_id.present?
+    end
+
+    def uploadable?
+      (pending? || uploading?) && superseded_at.nil?
+    end
+
+    # Waiting out a quota, an outage, or the time between retries
+    def waiting?
+      retry_after.present? && retry_after.future?
+    end
+
+    # The file it was made from, while that is still the episode's
+    def source
+      current = episode.youtube_source
+      current if current && current.guid == source_guid
+    end
+
+    # One worker uploads a video at a time. A second delivery of the same
+    # job finds the lease taken.
+    def claim_lease
+      token = SecureRandom.hex(16)
+      claimed = self.class.where(id: id)
+        .where("locked_until IS NULL OR locked_until < ?", Time.current)
+        .update_all(lock_token: token, locked_until: LEASE.from_now)
+      reload if claimed == 1
+      claimed == 1 && lock_token == token
+    end
+
+    # Save how far the upload is and keep the lease. False once another
+    # worker holds it.
+    def record_progress(bytes)
+      held = self.class.where(id: id, lock_token: lock_token)
+        .update_all(bytes_uploaded: bytes, locked_until: LEASE.from_now, updated_at: Time.current)
+      self.bytes_uploaded = bytes if held == 1
+      clear_attribute_changes(%i[bytes_uploaded])
+      held == 1
+    end
+
+    def release_lease
+      return if lock_token.blank? || destroyed?
+
+      self.class.where(id: id, lock_token: lock_token).update_all(lock_token: nil, locked_until: nil)
+      assign_attributes(lock_token: nil, locked_until: nil)
+      clear_attribute_changes(%i[lock_token locked_until])
+    end
+
+    # Try again later, waiting longer after each failure
+    def retry_later!(message, wait: nil)
+      count = error_count + 1
+      wait ||= [(2**count).minutes, MAX_RETRY_WAIT].min
+      update!(last_error: message, error_count: count, retry_after: wait.from_now)
+    end
+
+    # Stop trying, for a reason that a retry won't fix
+    def fail!(reason, message)
+      update!(status: :failed, failure_reason: reason, last_error: message, retry_after: nil, upload_session_uri: nil)
+    end
+  end
+end

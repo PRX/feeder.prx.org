@@ -1,0 +1,140 @@
+require "test_helper"
+
+describe Youtube::Metadata do
+  let(:podcast) { create(:podcast, categories: ["Comedy"]) }
+  let(:feed) { podcast.default_feed }
+  let(:episode) { create(:episode, podcast: podcast, title: "The Title", description: "<p>Hello <b>there</b></p>", categories: []) }
+  let(:config) { create(:youtube_config, feed: feed) }
+  let(:meta) { Youtube::Metadata.new(episode, feed) }
+
+  before { config }
+
+  it "sends the title as it was written" do
+    assert_equal "The Title", meta.title
+    assert_empty meta.problems
+  end
+
+  it "writes the description as plain text, with its links" do
+    episode.description = '<p>Read <a href="https://prx.org/more">more</a> at <a href="https://prx.org">https://prx.org</a></p><p>Thanks</p>'
+
+    assert_equal "Read more (https://prx.org/more) at https://prx.org\n\nThanks", meta.description
+  end
+
+  it "adds the feed's episode footer" do
+    feed.episode_footer = "Support us"
+
+    assert_equal "Hello there\n\nSupport us", meta.description
+  end
+
+  it "reports what youtube would refuse" do
+    episode.title = "a" * 101
+    episode.description = "b" * 5001
+
+    assert_equal %i[title_too_long description_too_long], meta.problems
+    assert_equal 101, meta.title.length
+    assert_match(/longer than YouTube's 100 characters and the description/, meta.problem_message)
+  end
+
+  it "reports characters youtube does not accept" do
+    episode.title = "1 < 2"
+
+    assert_equal %i[forbidden_characters], meta.problems
+  end
+
+  it "counts the description in bytes" do
+    episode.description = "é" * 2501
+
+    assert_equal %i[description_too_long], meta.problems
+  end
+
+  describe "with consent to fit youtube's limits" do
+    before { config.update!(fit_metadata: true) }
+
+    it "shortens the title and description" do
+      episode.title = "a" * 101
+      episode.description = "é" * 2501
+
+      assert_equal 100, meta.title.length
+      assert meta.title.end_with?("...")
+      assert_operator meta.description.bytesize, :<=, 5000
+      assert_empty meta.problems
+    end
+
+    it "removes characters youtube does not accept" do
+      episode.title = "1 < 2 > 0"
+      episode.description = "<p>a &lt; b</p>"
+
+      assert_equal "1 2 0", meta.title
+      assert_equal "a b", meta.description.squish
+      assert_empty meta.problems
+    end
+
+    it "still needs a title" do
+      episode.title = "<>"
+
+      assert_equal %i[title_blank], meta.problems
+    end
+  end
+
+  describe "#tags" do
+    it "uses the podcast's categories when the episode has none" do
+      assert_equal ["Comedy"], meta.tags
+    end
+
+    it "uses the episode's categories, without the ones youtube drops" do
+      episode.categories = ["News", "adfree", "x", "news", "World Affairs"]
+
+      assert_equal ["News", "World Affairs"], meta.tags
+    end
+
+    it "keeps as many as fit youtube's limit" do
+      episode.categories = (1..30).map { |n| "category number #{n.to_s.rjust(2, "0")}" }
+
+      tags = meta.tags
+      counted = tags.sum { |tag| tag.length + 2 } + tags.size - 1
+
+      assert_equal 23, tags.size
+      assert_operator counted, :<=, 500
+      assert_operator counted + 21, :>, 500
+    end
+  end
+
+  describe "#digest" do
+    it "changes with anything sent to youtube" do
+      digest = meta.digest
+
+      assert_equal digest, Youtube::Metadata.new(episode, feed).digest
+
+      episode.title = "Another Title"
+      refute_equal digest, Youtube::Metadata.new(episode, feed).digest
+
+      episode.title = "The Title"
+      config.made_for_kids = true
+      refute_equal digest, Youtube::Metadata.new(episode, feed).digest
+    end
+
+    it "does not change with the privacy options" do
+      digest = meta.digest
+
+      config.assign_attributes(privacy_status: "private", on_unpublish: "leave", notify_subscribers: false)
+
+      assert_equal digest, Youtube::Metadata.new(episode, feed).digest
+    end
+  end
+
+  describe "#insert_body" do
+    it "is the video resource for a new upload" do
+      config.update!(category_id: "22", made_for_kids: true, paid_product_placement: true)
+
+      body = meta.insert_body(privacy_status: "private")
+
+      assert_equal({title: "The Title", description: "Hello there", tags: ["Comedy"], categoryId: "22"}, body[:snippet])
+      assert_equal({privacyStatus: "private", selfDeclaredMadeForKids: true, containsSyntheticMedia: false}, body[:status])
+      assert_equal({hasPaidProductPlacement: true}, body[:paidProductPlacementDetails])
+    end
+
+    it "leaves the category to youtube when none is chosen" do
+      refute meta.insert_body(privacy_status: "public")[:snippet].key?(:categoryId)
+    end
+  end
+end

@@ -405,6 +405,7 @@ en:
         contains_synthetic_media: Videos contain altered or synthetic content
         paid_product_placement: Videos contain paid promotion
         notify_subscribers: Notify channel subscribers of new videos
+        fit_metadata: Fit titles and descriptions to YouTube's limits
         publish_enabled: Enable publishing to YouTube
       episode:
         ad_breaks: Ad Breaks
@@ -1085,6 +1086,7 @@ en:
         contains_synthetic_media: Disclose that these videos contain realistic altered or synthetic content.
         paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements.
         notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
+        fit_metadata: YouTube allows titles up to 100 characters and descriptions up to 5,000, without &lt; or &gt;. With this on, longer ones are shortened and those characters removed. With it off, episodes over the limits are not uploaded.
         publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
       title: Audio Format
@@ -1618,6 +1620,19 @@ en:
     destroy:
       notice: YouTube channel removed
       error: Unable to remove YouTube channel
+  youtube:
+    metadata:
+      problems:
+        title_blank: the episode has no title
+        title_too_long: the title is longer than YouTube's 100 characters
+        description_too_long: the description is longer than YouTube's 5,000 characters
+        forbidden_characters: "the title or description has a < or >, which YouTube does not accept"
+    videos:
+      errors:
+        revoked: The YouTube channel needs reconnecting.
+        session_expired: YouTube ended the upload, so it is starting again.
+        source_missing: The video file could not be found.
+        too_long: This channel can only upload videos up to 15 minutes long. Verify the channel with YouTube to upload longer ones.
   youtube_oauth_callbacks:
     show:
       notice: "Connected YouTube channel %{channel}"
