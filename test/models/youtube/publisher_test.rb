@@ -594,19 +594,6 @@ describe Youtube::Publisher do
       assert video.waiting?
     end
 
-    it "holds the feed's lock while it works" do
-      held = nil
-      # called as the publisher
-      check = -> {
-        sql = "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND classid = 2 AND objid = #{feed.id}"
-        held = ActiveRecord::Base.connection.select_value(sql)
-      }
-
-      Youtube::Publisher.stub_any_instance(:adopt_videos, check) { publisher.publish! }
-
-      assert_equal 1, held
-    end
-
     it "does not raise when the processing check fails" do
       video = create_video(status: "processing")
       stub_list(status: 500, body: "{}")
@@ -770,11 +757,12 @@ describe Youtube::Publisher do
         .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
       stub_update(status: 500, reason: "backendError")
 
-      Youtube::Publisher.new(feed.reload).publish!
+      run = Youtube::Publisher.new(feed.reload)
+      run.publish!
 
       assert old.reload.published?
       assert old.waiting?
-      assert_includes Youtube::Publisher.unfinished_feed_ids, feed.id
+      assert_includes run.unfinished, old
     end
 
     it "makes a replaced video private when its episode leaves the feed" do
@@ -806,69 +794,72 @@ describe Youtube::Publisher do
 
         assert_no_api_calls
         assert_equal resets.to_i, video.reload.retry_after.to_i
-        assert_includes Youtube::Publisher.unfinished_feed_ids, feed.id
+        assert_equal [video], publisher.unfinished
       end
     end
   end
 
-  describe ".sweep!" do
-    it "carries on with the feeds that have unfinished videos" do
-      video = create_video(status: "processing")
-      stub_list(resource(video))
-      done_podcast = create(:podcast, prx_account_uri: podcast.prx_account_uri)
-      done_feed = done_podcast.default_feed
-      create(:youtube_channel_feed_binding, feed: done_feed, credential: create(:youtube_credential, account_id: podcast.account_id))
-      create(:youtube_config, feed: done_feed)
-      create(:hls_video_episode, podcast: done_podcast, published_at: 1.day.ago)
+  describe "#unfinished" do
+    it "is empty once every video has arrived" do
+      create_video
 
-      Youtube::Publisher.sweep!
+      publisher.publish!
 
-      assert video.reload.published?
-      assert_empty Youtube::Video.where(feed: done_feed)
+      assert_empty publisher.unfinished
     end
 
-    it "returns to a feed for a call that failed" do
+    it "has the uploads and the videos youtube is still processing" do
+      processing = create_video(status: "processing", uploaded_at: 1.hour.ago)
+      create(:hls_video_episode, podcast: podcast, published_at: 1.hour.ago)
+      stub_list(resource(processing, upload_status: "uploaded"))
+
+      publisher.publish!
+
+      assert_equal %w[processing pending], publisher.unfinished.map(&:status)
+    end
+
+    it "has a video with a call to try again" do
+      video = create_video
+      episode.update!(title: "A New Title")
+      stub_list(resource(video))
+      stub_update(status: 500, reason: "backendError")
+
+      publisher.publish!
+
+      assert_equal [video], publisher.unfinished
+    end
+
+    it "leaves out a video uploaded ahead of its release" do
+      episode.update_column(:published_at, 1.day.from_now)
+      create_video(status: "ready", privacy_status: "private")
+
+      publisher.publish!
+
+      assert_empty publisher.unfinished
+    end
+
+    it "forgets a call that no longer needs making" do
+      video = create_video(retry_after: 1.minute.ago, error_count: 2, last_error: "backendError")
+
+      publisher.publish!
+
+      assert_no_api_calls
+      assert_nil video.reload.retry_after
+      assert_nil video.last_error
+      assert_empty publisher.unfinished
+    end
+
+    it "makes a call again once its wait is over" do
       video = create_video(retry_after: 1.minute.ago, error_count: 2, last_error: "backendError")
       episode.update!(title: "A New Title")
       stub_list(resource(video))
       update = stub_update
 
-      Youtube::Publisher.sweep!
+      publisher.publish!
 
       assert_requested update
-      assert_nil video.reload.retry_after
-      assert_nil video.last_error
-      assert_equal 0, video.error_count
-      assert_empty Youtube::Publisher.unfinished_feed_ids
-    end
-
-    it "skips feeds that stopped publishing" do
-      create_video(status: "processing")
-      config.update!(publish_enabled: false)
-
-      Youtube::Publisher.sweep!
-
-      assert_no_api_calls
-    end
-
-    it "carries on after a feed fails" do
-      video = create_video(status: "processing")
-      stub_list(resource(video))
-      broken_podcast = create(:podcast, prx_account_uri: podcast.prx_account_uri)
-      broken_feed = broken_podcast.default_feed
-      create(:youtube_channel_feed_binding, feed: broken_feed, credential: create(:youtube_credential, account_id: podcast.account_id))
-      create(:youtube_config, feed: broken_feed)
-      create(:youtube_video, episode: create(:hls_video_episode, podcast: broken_podcast), feed: broken_feed, status: "pending")
-      failed = []
-      # called as each feed's publisher
-      broken = -> { (failed << feed.id) && raise("unexpected") if feed.id == broken_feed.id }
-
-      Youtube::Publisher.stub_any_instance(:adopt_videos, broken) do
-        Youtube::Publisher.sweep!
-      end
-
-      assert_equal [broken_feed.id], failed
-      assert video.reload.published?
+      assert_equal 0, video.reload.error_count
+      assert_empty publisher.unfinished
     end
   end
 end

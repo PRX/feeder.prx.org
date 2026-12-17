@@ -111,8 +111,9 @@ class PublishFeedJob < ApplicationJob
     end
   end
 
-  # What goes wrong with a video is kept on its row, and uploads run in
-  # their own jobs, so only an unexpected error runs the pipeline again.
+  # Uploads run in their own jobs and YouTube takes time to process them, so
+  # like an Apple timeout, unfinished videos mark the integration as errored
+  # and the pipeline's retry comes back for them.
   def publish_youtube(podcast, feed)
     return unless feed.publish_youtube?
 
@@ -120,8 +121,16 @@ class PublishFeedJob < ApplicationJob
 
     Rails.logger.tagged("youtube", "feed:#{feed.id}") do
       Rails.logger.info("Starting YouTube publish", context)
-      videos = Youtube::Publisher.new(feed).publish!
-      Rails.logger.info("Completed YouTube publish", context.merge(videos: videos.size))
+      publisher = Youtube::Publisher.new(feed)
+      videos = publisher.publish!
+      unfinished = publisher.unfinished
+
+      if unfinished.any?
+        Rails.logger.info("YouTube publish has unfinished videos", context.merge(videos: videos.size, unfinished: unfinished.size))
+        PublishingPipelineState.error_integration!(podcast)
+      else
+        Rails.logger.info("Completed YouTube publish", context.merge(videos: videos.size))
+      end
     rescue => e
       Rails.logger.error("YouTube publish failed", context.merge(error: e))
       PublishingPipelineState.error_integration!(podcast)

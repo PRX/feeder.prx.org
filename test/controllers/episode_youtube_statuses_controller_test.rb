@@ -103,8 +103,11 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
   test "replaces a video" do
     old = create_video(video_id: "vid1", status: "published", privacy_status: "public", source_guid: "an-older-file")
 
-    assert_enqueued_with(job: Youtube::UploadVideoJob) do
-      put episode_youtube_status_path(episode, feed_id: feed.id)
+    # the pipeline follows the upload through
+    assert_enqueued_with(job: StartPublishingPipelineJob, args: [episode.podcast]) do
+      assert_enqueued_with(job: Youtube::UploadVideoJob) do
+        put episode_youtube_status_path(episode, feed_id: feed.id)
+      end
     end
 
     assert_redirected_to edit_episode_path(episode)

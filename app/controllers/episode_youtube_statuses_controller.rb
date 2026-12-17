@@ -17,6 +17,8 @@ class EpisodeYoutubeStatusesController < ApplicationController
     status = helpers.episode_youtube_statuses(@episode).find { |found| found.feed.id == params[:feed_id].to_i }
 
     if status&.replaceable? && Youtube::Publisher.new(status.feed).replace!(status.video)
+      # the pipeline follows the new upload through
+      @episode.podcast.publish!
       redirect_to edit_episode_path(@episode), notice: t(".notice"), status: :see_other
     else
       redirect_to edit_episode_path(@episode), alert: t(".alert"), status: :see_other

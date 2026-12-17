@@ -376,8 +376,26 @@ describe PublishFeedJob do
 
       assert_equal [:youtube, :rss], calls
       assert PublishingPipelineState.complete?(podcast)
+      assert_empty PublishingPipelineState.latest_failed_podcasts
       start = logs.find { |line| line["msg"] == "Starting YouTube publish" }
       assert_includes start["tags"], "feed:#{youtube_feed.id}"
+    end
+
+    it "has the pipeline come back while a video is on its way" do
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
+        video_id: "vid1", status: "processing", uploaded_at: 1.minute.ago)
+
+      logs = publish_youtube_feed
+
+      assert_equal [:youtube, :rss], calls
+      statuses = PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
+      assert_includes statuses, "error_integration"
+      assert PublishingPipelineState.complete?(podcast)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+      waiting = logs.find { |line| line["msg"] == "YouTube publish has unfinished videos" }
+      assert_equal 1, waiting["unfinished"]
+      refute logs.any? { |line| line["msg"] == "YouTube publish failed" }
     end
 
     it "records an unexpected YouTube failure and still publishes RSS" do
@@ -390,7 +408,38 @@ describe PublishFeedJob do
       assert logs.any? { |line| line["msg"] == "YouTube publish failed" }
     end
 
-    it "completes the pipeline when a video cannot be updated" do
+    it "is retried by the pipeline until the video is live" do
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      video = create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
+        video_id: "vid1", status: "processing", privacy_status: "private", uploaded_at: 1.minute.ago)
+      videos_url = "https://youtube.googleapis.com/youtube/v3/videos"
+      json = {"Content-Type" => "application/json"}
+      listed = ->(upload_status) {
+        {status: 200, headers: json, body: {items: [{id: "vid1", snippet: {categoryId: "22"}, status: {uploadStatus: upload_status, privacyStatus: "private"}}]}.to_json}
+      }
+      stub_request(:get, videos_url).with(query: hash_including({})).to_return(listed.call("uploaded"), listed.call("processed"))
+      stub_request(:put, videos_url).with(query: hash_including({})).to_return(status: 200, headers: json, body: {id: "vid1", status: {}}.to_json)
+
+      podcast.stub(:feeds, [youtube_feed]) do
+        job.stub(:publish_rss, ->(*) { calls << :rss }) do
+          job.perform(podcast, PublishingPipelineState.start_pipeline!(podcast))
+
+          assert video.reload.processing?
+          assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+          # what Podcast.release! does every five minutes
+          PublishingPipelineState.retry_failed_pipelines!
+          job.perform(podcast, PublishingQueueItem.current_unfinished_item(podcast))
+        end
+      end
+
+      assert_equal [:rss, :rss], calls
+      assert video.reload.published?
+      assert PublishingPipelineState.complete?(podcast)
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+    end
+
+    it "publishes RSS and comes back for a video that cannot be updated yet" do
       episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
       video = create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
         video_id: "vid1", status: "ready", privacy_status: "private")
@@ -406,9 +455,9 @@ describe PublishFeedJob do
 
       assert_equal [:rss], calls
       statuses = PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
-      refute_includes statuses, "error_integration"
+      assert_includes statuses, "error_integration"
       assert PublishingPipelineState.complete?(podcast)
-      assert_empty PublishingPipelineState.latest_failed_podcasts
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
       assert video.reload.ready?
       assert_match(/quotaExceeded/, video.last_error)
     end

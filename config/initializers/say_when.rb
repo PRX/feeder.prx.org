@@ -30,15 +30,6 @@ begin
       job_method: "release!"
     )
 
-    SayWhen.schedule(
-      group: "application",
-      name: "youtube_sweep",
-      trigger_strategy: "cron",
-      trigger_options: {expression: "0 2/5 * * * ?", time_zone: "UTC"},
-      job_class: "Youtube::Publisher",
-      job_method: "sweep!"
-    )
-
     # daily, after YouTube's quota resets at midnight Pacific
     SayWhen.schedule(
       group: "application",

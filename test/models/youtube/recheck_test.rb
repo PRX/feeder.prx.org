@@ -76,7 +76,7 @@ describe Youtube::Recheck do
     assert video.reload.ready?
   end
 
-  it "leaves uploads that are still on their way to the sweep" do
+  it "leaves uploads that are still on their way" do
     create_video(status: "processing")
     create_video(create(:hls_video_episode, podcast: podcast), video_id: nil, status: "uploading", last_checked_at: nil)
     stub_channels

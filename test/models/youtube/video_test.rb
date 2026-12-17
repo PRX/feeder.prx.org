@@ -84,6 +84,29 @@ describe Youtube::Video do
     end
   end
 
+  describe "#unfinished?" do
+    it "is for videos on their way to youtube" do
+      assert video.unfinished?
+      assert Youtube::Video.new(status: "uploading").unfinished?
+      assert Youtube::Video.new(status: "processing", uploaded_at: 1.hour.ago).unfinished?
+      refute Youtube::Video.new(status: "ready").unfinished?
+      refute Youtube::Video.new(status: "published").unfinished?
+      refute Youtube::Video.new(status: "failed").unfinished?
+      refute Youtube::Video.new(status: "processing", uploaded_at: 1.hour.ago, superseded_at: Time.current).unfinished?
+    end
+
+    it "is for videos with a call to try again" do
+      assert Youtube::Video.new(status: "published", retry_after: 1.hour.from_now).unfinished?
+      assert Youtube::Video.new(status: "published", retry_after: 1.hour.ago, superseded_at: Time.current).unfinished?
+    end
+
+    it "ends when a video keeps failing or nothing happens for too long" do
+      refute Youtube::Video.new(status: "pending", error_count: Youtube::Video::MAX_RETRIES, retry_after: 1.hour.from_now).unfinished?
+      refute Youtube::Video.new(status: "published", retry_after: 2.days.ago).unfinished?
+      refute Youtube::Video.new(status: "processing", uploaded_at: 2.days.ago).unfinished?
+    end
+  end
+
   describe "the lease" do
     it "is held by one worker at a time" do
       other = Youtube::Video.find(video.id)

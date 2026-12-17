@@ -8,35 +8,14 @@ module Youtube
   # Nothing here waits on YouTube. What goes wrong with a video is recorded
   # on its row, and the rest carry on, so a run never fails for one of them.
   class Publisher
-    UNFINISHED = %w[pending uploading processing ready].freeze
     # A replaced video in one of these may still be showing on YouTube
     SHOWING = %w[processing ready published].freeze
     STALLED_AFTER = 2.minutes
     # In case YouTube doesn't list a new video straight away
     MISSING_GRACE = 15.minutes
-    # How long the sweep returns to a feed for a call that failed
-    RETRIED_FOR = 1.day
     CLEARED = {last_error: nil, error_count: 0, retry_after: nil}.freeze
 
     attr_reader :feed, :binding, :config, :credential
-
-    # Called by say_when, to carry on with videos between publishes
-    def self.sweep!(_opts = {})
-      return unless Youtube.configured?
-
-      Feed.where(id: unfinished_feed_ids).find_each do |feed|
-        new(feed).publish! if feed.publish_youtube?
-      rescue => error
-        Rails.logger.error("YouTube sweep failed", feed_id: feed.id, error: error.message)
-        NewRelic::Agent.notice_error(error)
-      end
-    end
-
-    # Feeds with videos on their way, or with a failed call to try again
-    def self.unfinished_feed_ids
-      unfinished = Youtube::Video.current.where(status: UNFINISHED)
-      unfinished.or(Youtube::Video.where(retry_after: RETRIED_FOR.ago..)).distinct.pluck(:feed_id).compact
-    end
 
     def initialize(feed)
       @feed = feed
@@ -47,16 +26,14 @@ module Youtube
     end
 
     def publish!
-      feed.with_youtube_lock do
-        adopt_videos
-        recheck_failures
-        replace_outdated
-        queue_uploads
-        enqueue_stalled_uploads
-        check_processing
-        sync_videos
-        retire_replaced
-      end
+      adopt_videos
+      recheck_failures
+      replace_outdated
+      queue_uploads
+      enqueue_stalled_uploads
+      check_processing
+      sync_videos
+      retire_replaced
 
       videos
     rescue Youtube::Credential::RevokedError
@@ -67,6 +44,11 @@ module Youtube
     # The feed's videos on its channel, not counting any that were replaced
     def videos
       @videos ||= Youtube::Video.current.where(feed_id: feed.id, channel_id: binding.channel_id).includes(:episode).order(:id).to_a
+    end
+
+    # Videos the publishing pipeline has to come back for
+    def unfinished
+      (videos + replaced).select(&:unfinished?)
     end
 
     # Start a new upload in place of a video, which stays as it is on
@@ -207,6 +189,7 @@ module Youtube
         next if video.waiting?
 
         sync(video, live.include?(video.episode_id), scheduled.include?(video.episode_id))
+        forget_retry(video)
       rescue Youtube::ApiError => error
         record_error(video, error)
       rescue Youtube::Oauth::Error => error
@@ -271,7 +254,6 @@ module Youtube
     # A replaced video stays up until the one that replaced it is live, or
     # its episode leaves the feed. Replacing it was the consent to hide it.
     def retire_replaced
-      replaced = Youtube::Video.replaced.where(feed_id: feed.id, channel_id: binding.channel_id, status: SHOWING).order(:id).to_a
       return if replaced.empty?
 
       live = live_episode_ids(replaced.map(&:episode_id))
@@ -282,12 +264,22 @@ module Youtube
 
         gone = !live.include?(video.episode_id) && config.on_unpublish_make_private?
         retire(video) if gone || current[video.episode_id]&.published?
+        forget_retry(video)
       rescue Youtube::ApiError => error
         record_error(video, error)
       rescue Youtube::Oauth::Error => error
         video.retry_later!(error.message)
         break
       end
+    end
+
+    def replaced
+      @replaced ||= Youtube::Video.replaced.where(feed_id: feed.id, channel_id: binding.channel_id, status: SHOWING).order(:id).to_a
+    end
+
+    # A call that failed no longer needs making, so nothing waits on it
+    def forget_retry(video)
+      video.update!(**CLEARED) if video.retry_after&.past?
     end
 
     def retire(video)
@@ -370,7 +362,7 @@ module Youtube
       Youtube::Quota.exhausted?(:queries)
     end
 
-    # Put a call off until the quota resets, when the sweep comes back
+    # Put a call off until the quota resets
     def wait_for_quota?(video)
       return false unless quota_exhausted?
 
