@@ -31,6 +31,17 @@
         <p class="status-text mt-2 text-danger"><%= t(".details_problem", problem: problem) %></p>
       <% end %>
 
+      <% if status.replaceable? && policy(episode).update? %>
+        <% action = (status.status == :outdated) ? "replace" : "retry" %>
+        <p class="status-text mt-2">
+          <%= link_to t(".#{action}"), episode_youtube_status_path(episode, feed_id: status.feed.id), method: :put, class: "btn btn-sm btn-outline-primary", data: {confirm: t(".#{action}_confirm")} %>
+        </p>
+      <% end %>
+
+      <% if (replaced = status.replaced_video) %>
+        <p class="status-text mt-2"><%= t(".replacing_html", link: link_to(t(".replaced_video"), replaced.url, target: "_blank", rel: "noopener")) %></p>
+      <% end %>
+
       <% if status.url %>
         <p class="status-text mt-2">
           <%= link_to t(".view"), status.url, target: "_blank", rel: "noopener" %>

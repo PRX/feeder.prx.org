@@ -823,6 +823,12 @@ en:
       last_updated: Last Updated
     youtube_statuses:
       view: View on YouTube
+      replace: Replace on YouTube
+      replace_confirm: Upload the episode's current video to YouTube as a new video? The old video is made private once the new one is published.
+      retry: Upload Again
+      retry_confirm: Upload the episode's video to YouTube again?
+      replacing_html: The %{link} stays up until this one is published.
+      replaced_video: video it replaces
       privacy: "Privacy:"
       privacies:
         public: Public
@@ -901,6 +907,10 @@ en:
       last_28: Last 28 Days
       alltime: All-Time
       episode: Episode Performance
+  episode_youtube_statuses:
+    update:
+      notice: The video is being uploaded to YouTube.
+      alert: That video can't be uploaded to YouTube right now.
   episode_media:
     enclosure_override:
       enclosure_override_prefix_hint: Enable to add the feed's enclosure prefix to the enclosure override url.

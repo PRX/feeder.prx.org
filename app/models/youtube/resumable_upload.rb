@@ -31,7 +31,11 @@ module Youtube
       offset = video.upload_session_uri.present? ? confirmed_offset : start_session
 
       while offset && Time.current < deadline
-        offset = send_chunk(offset)
+        sent = send_chunk(offset)
+        # sending the same bytes again would only spin until the deadline
+        raise Youtube::ApiError.new("YouTube did not take any of the upload", status: 503) if sent && sent <= offset
+
+        offset = sent
         raise LeaseLost unless offset.nil? || video.record_progress(offset)
       end
 
@@ -70,9 +74,9 @@ module Youtube
       0
     end
 
-    # A video is private until its episode is released
+    # A video is private until its episode is released in the feed
     def initial_privacy
-      released = video.episode.published_by?(video.feed.episode_offset_seconds.to_i)
+      released = Episode.in_feed(video.feed).exists?(id: video.episode_id)
       released ? video.feed.youtube_config.privacy_status : "private"
     end
 

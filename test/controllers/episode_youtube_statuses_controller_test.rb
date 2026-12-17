@@ -83,6 +83,64 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".youtube-status-#{feed.id}", text: /before YouTube publishing was turned on/
   end
 
+  test "offers to replace an outdated video" do
+    create_video(video_id: "vid1", status: "published", privacy_status: "public", source_guid: "an-older-file")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-outdated", text: "Outdated"
+    assert_select "a[data-method=put][data-confirm][href=?]", episode_youtube_status_path(episode, feed_id: feed.id), text: "Replace on YouTube"
+  end
+
+  test "offers to upload a failed video again" do
+    create_video(status: "failed", failure_reason: "sourceMissing", last_error: "The video file could not be found.")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select "a[data-method=put][href=?]", episode_youtube_status_path(episode, feed_id: feed.id), text: "Upload Again"
+  end
+
+  test "replaces a video" do
+    old = create_video(video_id: "vid1", status: "published", privacy_status: "public", source_guid: "an-older-file")
+
+    assert_enqueued_with(job: Youtube::UploadVideoJob) do
+      put episode_youtube_status_path(episode, feed_id: feed.id)
+    end
+
+    assert_redirected_to edit_episode_path(episode)
+    assert_equal "The video is being uploaded to YouTube.", flash[:notice]
+    assert old.reload.superseded_at
+    assert episode.youtube_video("UC1").pending?
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-pending", text: "Pending"
+    assert_select "a[href=?]", "https://www.youtube.com/watch?v=vid1", text: "video it replaces"
+    assert_not_requested :any, /googleapis/
+  end
+
+  test "does not replace a video that is up to date" do
+    video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
+
+    assert_no_enqueued_jobs(only: Youtube::UploadVideoJob) do
+      put episode_youtube_status_path(episode, feed_id: feed.id)
+    end
+
+    assert_redirected_to edit_episode_path(episode)
+    assert_equal "That video can't be uploaded to YouTube right now.", flash[:alert]
+    assert_nil video.reload.superseded_at
+  end
+
+  test "authorizes replacing a video" do
+    video = create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+    podcast.update_column(:prx_account_uri, "/api/v1/accounts/456")
+
+    put episode_youtube_status_path(episode, feed_id: feed.id)
+
+    assert_response :forbidden
+    assert_nil video.reload.superseded_at
+  end
+
   test "is empty for an episode with nothing on youtube" do
     audio = create(:episode_with_media, podcast: podcast)
 

@@ -204,6 +204,49 @@ describe Youtube::EpisodeStatus do
       assert_equal "The title is longer than YouTube's 100 characters", status.details_problem
     end
 
+    it "can be replaced when it is outdated, missing or failed" do
+      video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
+      refute status.replaceable?
+
+      video.update!(source_guid: "an-older-file")
+      assert status.replaceable?
+
+      video.update!(source_guid: episode.uncut.guid, status: "missing")
+      assert status.replaceable?
+
+      video.update!(video_id: nil, status: "failed", failure_reason: "sourceMissing")
+      assert status.replaceable?
+    end
+
+    it "cannot be replaced without a file, a connection or a place in the feed" do
+      create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+      assert status.replaceable?
+
+      episode.uncut.update_column(:status, "processing")
+      refute status.replaceable?
+      episode.uncut.update_column(:status, "complete")
+
+      config.update!(publish_enabled: false)
+      refute status.replaceable?
+      config.update!(publish_enabled: true)
+
+      episode.update!(feeds: [])
+      refute status.replaceable?
+    end
+
+    it "knows the video that is being replaced" do
+      old = create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+      assert_nil status.replaced_video
+
+      Youtube::Publisher.new(feed.reload).replace!(old)
+
+      assert_equal :pending, status.status
+      assert_equal old, status.replaced_video
+
+      old.update!(status: "archived")
+      assert_nil status.replaced_video
+    end
+
     it "lists the breaks and removed sections of an uploaded video" do
       episode.uncut.update_column(:segmentation, [[nil, 60.5], [60.5, 300], [320.25, nil]])
       video = create_video(status: "uploading")

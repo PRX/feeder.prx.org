@@ -78,8 +78,9 @@ module Youtube
     # Checks made before YouTube is sent anything. False when the video
     # can't be uploaded as it is.
     def prepare(video)
-      if video.source.nil?
-        # The episode's file was replaced or removed, so this one is abandoned
+      if video.source.nil? || (video.upload_session_uri.blank? && !scheduled?(video))
+        # The episode's file was replaced or removed, or the episode was
+        # unpublished or taken out of the feed, so this one is abandoned
         video.destroy
         false
       elsif video.upload_session_uri.present?
@@ -93,6 +94,10 @@ module Youtube
       else
         true
       end
+    end
+
+    def scheduled?(video)
+      video.feed.episodes.where.not(published_at: nil).exists?(id: video.episode_id)
     end
 
     # The channel may have been verified since it was connected

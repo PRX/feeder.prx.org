@@ -87,6 +87,29 @@ describe Youtube::ResumableUpload do
     assert_equal "private", video.reload.privacy_status
   end
 
+  it "uploads as private until the feed's own release time" do
+    feed.update_column(:episode_offset_seconds, 2.days.to_i)
+    start = stub_start { |req| JSON.parse(req.body).dig("status", "privacyStatus") == "private" }
+
+    refute upload.run(deadline: 1.minute.ago)
+
+    assert_requested start
+  end
+
+  it "stops when youtube takes none of a chunk" do
+    stub_start
+    first = stub_chunk("0-3", received: 3)
+    stuck = stub_chunk("4-7", received: 3)
+
+    err = assert_raises(Youtube::ApiError) { upload.run(deadline: 1.minute.from_now) }
+
+    assert err.retryable?
+    assert_requested first, times: 1
+    assert_requested stuck, times: 1
+    assert_equal 4, video.reload.bytes_uploaded
+    assert_equal session_uri, video.upload_session_uri
+  end
+
   it "saves the session when it runs out of time" do
     stub_start
     stub_chunk("0-3", received: 3)

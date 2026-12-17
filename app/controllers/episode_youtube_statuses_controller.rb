@@ -10,6 +10,19 @@ class EpisodeYoutubeStatusesController < ApplicationController
     render layout: false
   end
 
+  # PUT /episodes/1/youtube_status?feed_id=2
+  def update
+    authorize @episode, :update?
+
+    status = helpers.episode_youtube_statuses(@episode).find { |found| found.feed.id == params[:feed_id].to_i }
+
+    if status&.replaceable? && Youtube::Publisher.new(status.feed).replace!(status.video)
+      redirect_to edit_episode_path(@episode), notice: t(".notice"), status: :see_other
+    else
+      redirect_to edit_episode_path(@episode), alert: t(".alert"), status: :see_other
+    end
+  end
+
   private
 
   def set_episode

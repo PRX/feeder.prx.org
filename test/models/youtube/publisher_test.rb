@@ -617,6 +617,200 @@ describe Youtube::Publisher do
     end
   end
 
+  describe "when an episode's file is replaced" do
+    let(:old) { create_video(playlist_item_id: "item-1", source_guid: "an-older-file") }
+
+    def stub_playlist_removal(status: 204, reason: nil)
+      body = reason ? {error: {message: "Gone", errors: [{reason: reason}]}}.to_json : ""
+      stub_request(:delete, playlist_items_url).with(query: {id: "item-1"}).to_return(status: status, body: body, headers: json)
+    end
+
+    it "leaves the video alone unless the feed says to replace it" do
+      old
+
+      assert_equal [old], publisher.publish!
+
+      assert_nil old.reload.superseded_at
+      assert_no_enqueued_jobs only: Youtube::UploadVideoJob
+      assert_no_api_calls
+    end
+
+    it "uploads the new file when the feed says to" do
+      config.update!(on_media_change: "replace")
+      old
+
+      videos = publisher.publish!
+
+      replacement = episode.youtube_video("UC1")
+      assert_equal [replacement], videos
+      refute_equal old, replacement
+      assert replacement.pending?
+      assert_equal episode.uncut.guid, replacement.source_guid
+      assert_enqueued_with(job: Youtube::UploadVideoJob, args: [replacement])
+      assert_in_delta Time.current, old.reload.superseded_at, 5.seconds
+      assert old.published?
+      assert_no_api_calls
+    end
+
+    it "waits for the new file to be ready" do
+      config.update!(on_media_change: "replace")
+      old
+      episode.uncut.update_column(:status, "processing")
+
+      publisher.publish!
+
+      assert_nil old.reload.superseded_at
+    end
+
+    it "does not replace the video of an episode that left the feed" do
+      config.update!(on_media_change: "replace", on_unpublish: "leave")
+      old
+      episode.update_column(:published_at, nil)
+
+      publisher.publish!
+
+      assert_nil old.reload.superseded_at
+    end
+
+    it "replaces a video youtube failed or rejected, whatever the feed says" do
+      old.update!(status: "rejected", rejection_reason: "duplicate")
+
+      publisher.publish!
+
+      assert old.reload.superseded_at
+      assert episode.youtube_video("UC1").pending?
+    end
+
+    it "replaces a video when asked" do
+      replacement = publisher.replace!(old)
+
+      assert replacement.pending?
+      assert_equal replacement, episode.youtube_video("UC1")
+      assert old.reload.superseded_at
+      assert_enqueued_with(job: Youtube::UploadVideoJob, args: [replacement])
+    end
+
+    it "starts a failed upload over when asked" do
+      failed = create_video(video_id: nil, status: "failed", failure_reason: "sourceMissing")
+
+      replacement = publisher.replace!(failed)
+
+      assert replacement.pending?
+      assert_nil Youtube::Video.find_by(id: failed.id)
+    end
+
+    it "replaces nothing without a file" do
+      old
+      episode.uncut.update_column(:status, "processing")
+
+      assert_nil publisher.replace!(old)
+      assert_nil old.reload.superseded_at
+    end
+
+    it "keeps the old video up while the new one is on its way" do
+      binding.update_columns(playlist_id: "PL1")
+      old
+      publisher.replace!(old)
+
+      Youtube::Publisher.new(feed.reload).publish!
+
+      assert_no_api_calls
+      assert old.reload.published?
+      assert_equal "item-1", old.playlist_item_id
+    end
+
+    it "makes the old video private once the new one is live" do
+      binding.update_columns(playlist_id: "PL1")
+      old
+      replacement = publisher.replace!(old)
+      replacement.update!(status: "ready", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
+      insert = stub_request(:post, playlist_items_url).with(query: {part: "snippet"})
+        .to_return(status: 200, body: {id: "item-2"}.to_json, headers: json)
+      list = stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
+        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      update = stub_update(part: "status") do |req|
+        body = JSON.parse(req.body)
+        body["id"] == old.video_id && body.dig("status", "privacyStatus") == "private"
+      end
+      removal = stub_playlist_removal
+
+      Youtube::Publisher.new(feed.reload).publish!
+
+      assert replacement.reload.published?
+      assert_equal "item-2", replacement.playlist_item_id
+      assert_requested insert
+      assert_requested list
+      assert_requested update
+      assert_requested removal
+      assert old.reload.archived?
+      assert_equal "private", old.privacy_status
+      assert_nil old.playlist_item_id
+      assert_in_delta Time.current, old.archived_at, 5.seconds
+
+      Youtube::Publisher.new(feed.reload).publish!
+      assert_requested update, times: 1
+    end
+
+    it "does not mind when the old video already left the playlist" do
+      old.update!(privacy_status: "private")
+      publisher.replace!(old).update!(status: "published", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
+      stub_playlist_removal(status: 404, reason: "playlistItemNotFound")
+
+      Youtube::Publisher.new(feed.reload).publish!
+
+      assert old.reload.archived?
+      assert_nil old.playlist_item_id
+      assert_not_requested :put, videos_url, query: hash_including({})
+    end
+
+    it "tries again later when the old video cannot be made private" do
+      old
+      publisher.replace!(old).update!(status: "published", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
+      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
+        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      stub_update(status: 500, reason: "backendError")
+
+      Youtube::Publisher.new(feed.reload).publish!
+
+      assert old.reload.published?
+      assert old.waiting?
+      assert_includes Youtube::Publisher.unfinished_feed_ids, feed.id
+    end
+
+    it "makes a replaced video private when its episode leaves the feed" do
+      old
+      replacement = publisher.replace!(old)
+      episode.update_column(:published_at, nil)
+      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
+        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      update = stub_update(part: "status")
+      stub_playlist_removal
+
+      Youtube::Publisher.new(feed.reload).publish!
+
+      assert_requested update
+      assert old.reload.archived?
+      assert replacement.reload.pending?
+    end
+  end
+
+  describe "when the quota is used up" do
+    it "comes back to a video after the quota resets" do
+      video = create_video
+      episode.update!(title: "A New Title")
+
+      with_cache do
+        resets = Youtube::Quota.exhaust!(:queries)
+
+        publisher.publish!
+
+        assert_no_api_calls
+        assert_equal resets.to_i, video.reload.retry_after.to_i
+        assert_includes Youtube::Publisher.unfinished_feed_ids, feed.id
+      end
+    end
+  end
+
   describe ".sweep!" do
     it "carries on with the feeds that have unfinished videos" do
       video = create_video(status: "processing")

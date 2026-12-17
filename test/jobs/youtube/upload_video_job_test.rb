@@ -148,6 +148,35 @@ describe Youtube::UploadVideoJob do
     assert_empty Youtube::Video.where(id: video.id)
   end
 
+  it "abandons a video whose episode was unpublished or left the feed" do
+    video
+    episode.update_column(:published_at, nil)
+
+    perform
+
+    assert_no_upload
+    assert_empty Youtube::Video.where(id: video.id)
+
+    episode.update_column(:published_at, 1.day.ago)
+    other = Youtube::Video.create_for!(episode, feed)
+    episode.update!(feeds: [])
+
+    perform(other)
+
+    assert_empty Youtube::Video.where(id: other.id)
+  end
+
+  it "finishes an upload that started before its episode was unpublished" do
+    video.update!(status: "uploading", upload_session_uri: session_uri)
+    episode.update_column(:published_at, nil)
+    finish = stub_finish
+
+    perform
+
+    assert_requested finish, at_least_times: 1
+    assert video.reload.processing?
+  end
+
   describe "quota" do
     it "waits for the quota to reset" do
       with_cache do

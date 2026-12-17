@@ -9,6 +9,8 @@ module Youtube
   # on its row, and the rest carry on, so a run never fails for one of them.
   class Publisher
     UNFINISHED = %w[pending uploading processing ready].freeze
+    # A replaced video in one of these may still be showing on YouTube
+    SHOWING = %w[processing ready published].freeze
     STALLED_AFTER = 2.minutes
     # In case YouTube doesn't list a new video straight away
     MISSING_GRACE = 15.minutes
@@ -32,8 +34,8 @@ module Youtube
 
     # Feeds with videos on their way, or with a failed call to try again
     def self.unfinished_feed_ids
-      videos = Youtube::Video.current
-      videos.where(status: UNFINISHED).or(videos.where(retry_after: RETRIED_FOR.ago..)).distinct.pluck(:feed_id).compact
+      unfinished = Youtube::Video.current.where(status: UNFINISHED)
+      unfinished.or(Youtube::Video.where(retry_after: RETRIED_FOR.ago..)).distinct.pluck(:feed_id).compact
     end
 
     def initialize(feed)
@@ -48,10 +50,12 @@ module Youtube
       feed.with_youtube_lock do
         adopt_videos
         recheck_failures
+        replace_outdated
         queue_uploads
         enqueue_stalled_uploads
         check_processing
         sync_videos
+        retire_replaced
       end
 
       videos
@@ -65,6 +69,20 @@ module Youtube
       @videos ||= Youtube::Video.current.where(feed_id: feed.id, channel_id: binding.channel_id).includes(:episode).order(:id).to_a
     end
 
+    # Start a new upload in place of a video, which stays as it is on
+    # YouTube until the new one is live. Nothing happens without a file.
+    def replace!(video)
+      return if video.episode.youtube_source.nil?
+
+      replacement = Youtube::Video.transaction do
+        video.video_id.present? ? video.update!(superseded_at: Time.current) : video.destroy!
+        Youtube::Video.create_for!(video.episode, feed)
+      end
+
+      Youtube::UploadVideoJob.perform_later(replacement)
+      replacement
+    end
+
     private
 
     def api
@@ -74,7 +92,7 @@ module Youtube
     # Videos an earlier connection to the channel uploaded for this podcast
     # belong to this feed now.
     def adopt_videos
-      Youtube::Video.current
+      Youtube::Video
         .where(channel_id: binding.channel_id, episode_id: Episode.with_deleted.where(podcast_id: feed.podcast_id).select(:id))
         .where("feed_id IS DISTINCT FROM ? OR credential_id IS DISTINCT FROM ?", feed.id, credential.id)
         .update_all(feed_id: feed.id, credential_id: credential.id)
@@ -111,6 +129,19 @@ module Youtube
       @long_uploads = credential.long_uploads?
     rescue Youtube::ApiError, Youtube::Oauth::Error
       @long_uploads = false
+    end
+
+    # A new file is uploaded when the feed says to, or when the old one
+    # never made it onto YouTube
+    def replace_outdated
+      outdated = videos.select { |video| video.outdated? && (config.on_media_change_replace? || video.failed? || video.rejected?) }
+      return if outdated.empty?
+
+      scheduled = scheduled_episode_ids(outdated.map(&:episode_id))
+      outdated.each do |video|
+        replacement = replace!(video) if scheduled.include?(video.episode_id)
+        videos[videos.index(video)] = replacement if replacement
+      end
     end
 
     # Scheduled episodes upload ahead of time, so YouTube has processed the
@@ -237,10 +268,52 @@ module Youtube
       video.update!(status: :archived, archived_at: Time.current, **CLEARED)
     end
 
+    # A replaced video stays up until the one that replaced it is live, or
+    # its episode leaves the feed. Replacing it was the consent to hide it.
+    def retire_replaced
+      replaced = Youtube::Video.replaced.where(feed_id: feed.id, channel_id: binding.channel_id, status: SHOWING).order(:id).to_a
+      return if replaced.empty?
+
+      live = live_episode_ids(replaced.map(&:episode_id))
+      current = videos.index_by(&:episode_id)
+
+      replaced.each do |video|
+        next if video.waiting?
+
+        gone = !live.include?(video.episode_id) && config.on_unpublish_make_private?
+        retire(video) if gone || current[video.episode_id]&.published?
+      rescue Youtube::ApiError => error
+        record_error(video, error)
+      rescue Youtube::Oauth::Error => error
+        video.retry_later!(error.message)
+        break
+      end
+    end
+
+    def retire(video)
+      if video.privacy_status != "private"
+        return unless update_remote(video, privacy: "private")
+      end
+
+      remove_from_playlist(video)
+      video.update!(status: :archived, archived_at: Time.current, **CLEARED)
+    end
+
+    def remove_from_playlist(video)
+      return if video.playlist_item_id.blank?
+
+      api.remove_from_playlist(video.playlist_item_id)
+      video.update!(playlist_item_id: nil)
+    rescue Youtube::ApiError => error
+      raise unless error.reason == "playlistItemNotFound"
+
+      video.update!(playlist_item_id: nil)
+    end
+
     # One update for everything that differs. Without a privacy to set, the
     # video keeps the one it has on YouTube. False when nothing was sent.
     def update_remote(video, privacy: nil, details: false)
-      return false if quota_exhausted?
+      return false if wait_for_quota?(video)
 
       current = api.videos([video.video_id])[video.video_id]
       video.record_remote(current)
@@ -267,7 +340,7 @@ module Youtube
     end
 
     def add_to_playlist(video)
-      return if binding.playlist_id.blank? || video.playlist_item_id.present? || quota_exhausted?
+      return if binding.playlist_id.blank? || video.playlist_item_id.present? || wait_for_quota?(video)
 
       video.update!(playlist_item_id: api.add_to_playlist(binding.playlist_id, video.video_id), **CLEARED)
     rescue Youtube::ApiError => error
@@ -295,6 +368,14 @@ module Youtube
 
     def quota_exhausted?
       Youtube::Quota.exhausted?(:queries)
+    end
+
+    # Put a call off until the quota resets, when the sweep comes back
+    def wait_for_quota?(video)
+      return false unless quota_exhausted?
+
+      video.update!(retry_after: Youtube::Quota.exhausted_until(:queries)) unless video.waiting?
+      true
     end
 
     def metadata(video)

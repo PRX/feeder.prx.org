@@ -21,6 +21,7 @@ module Youtube
     validates :channel_id, presence: true
 
     scope :current, -> { where(superseded_at: nil) }
+    scope :replaced, -> { where.not(superseded_at: nil) }
     scope :leased, -> { where("youtube_videos.locked_until > ?", Time.current) }
 
     # A pending video of the episode's current file, for the feed's channel

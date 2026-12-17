@@ -5,6 +5,8 @@ module Youtube
   # It is read from feeder's own records, and never from YouTube.
   class EpisodeStatus
     IN_PROGRESS = %i[pending uploading processing].freeze
+    # A new upload can be asked for: of a new file, or of one that failed
+    REPLACEABLE = %i[outdated missing failed too_long].freeze
     # Statuses with a line of explanation
     HINTED = %i[archived disconnected incomplete missing not_publishable outdated waiting_for_quota].freeze
 
@@ -49,6 +51,18 @@ module Youtube
 
     def checked_at
       video && (video.last_checked_at || video.updated_at)
+    end
+
+    def replaceable?
+      REPLACEABLE.include?(status) && episode.youtube_source.present? && feed.publish_youtube? && episode.feeds.include?(feed)
+    end
+
+    # The video being replaced, while it may still be the one on YouTube
+    def replaced_video
+      return @replaced_video if defined?(@replaced_video)
+
+      showing = Youtube::Publisher::SHOWING
+      @replaced_video = video && episode.youtube_videos.replaced.where(channel_id: video.channel_id, status: showing).order(:superseded_at).last
     end
 
     def hint
