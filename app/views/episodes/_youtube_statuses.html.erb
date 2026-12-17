@@ -1,0 +1,67 @@
+<%= turbo_frame_tag "youtube-statuses", target: "_top", class: "d-block col-12" do %>
+  <% statuses.each do |status| %>
+    <%= render "episodes/integration_status",
+          label: episode_integration_label(t("episodes.form_status.youtube_status"), status.feed),
+          feed: status.feed,
+          status: status.status,
+          status_type: "youtube_statuses",
+          updated_at: status.checked_at %>
+
+    <div class="col-12 youtube-status-<%= status.feed.id %>">
+      <% if status.status == :uploading %>
+        <% progress = status.video.progress %>
+        <div class="progress mt-2">
+          <div class="progress-bar" role="progressbar" style="width: <%= progress %>%;" aria-valuenow="<%= progress %>" aria-valuemin="0" aria-valuemax="100"><%= number_to_percentage(progress, precision: 0) %></div>
+        </div>
+      <% end %>
+
+      <% if status.hint %>
+        <p class="status-text mt-2"><%= t(".hints.#{status.hint}") %></p>
+      <% end %>
+
+      <% if status.error %>
+        <p class="status-text mt-2 text-danger"><%= status.error %></p>
+      <% elsif status.failure_reason %>
+        <p class="status-text mt-2 text-danger"><%= t(".failed_reason", reason: status.failure_reason) %></p>
+      <% elsif status.rejection_reason %>
+        <p class="status-text mt-2 text-danger"><%= t(".rejected_reason", reason: status.rejection_reason) %></p>
+      <% end %>
+
+      <% if (problem = status.details_problem) %>
+        <p class="status-text mt-2 text-danger"><%= t(".details_problem", problem: problem) %></p>
+      <% end %>
+
+      <% if status.url %>
+        <p class="status-text mt-2">
+          <%= link_to t(".view"), status.url, target: "_blank", rel: "noopener" %>
+          <% if status.privacy %>
+            <br>
+            <strong><%= t(".privacy") %></strong>
+            <%= t(".privacies.#{status.privacy}", default: status.privacy) %>
+          <% end %>
+        </p>
+      <% end %>
+
+      <% if status.ad_breaks.any? %>
+        <p class="status-text mt-2">
+          <strong><%= t(".ad_breaks") %></strong>
+          <br>
+          <%= status.ad_breaks.map { |seconds| seconds.to_f.to_time_summary }.to_sentence %>
+        </p>
+      <% end %>
+
+      <% if status.removed_sections.any? %>
+        <p class="status-text mt-2">
+          <strong><%= t(".removed_sections") %></strong>
+          <br>
+          <%= status.removed_sections.map { |section| episode_youtube_section(section) }.to_sentence %>
+        </p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if statuses.any?(&:in_progress?) %>
+    <%# keep asking until the uploads are through %>
+    <%= link_to "", episode_youtube_status_path(episode), class: "d-none", data: {controller: "polling", polling_debounce_value: 10000} %>
+  <% end %>
+<% end %>

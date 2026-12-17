@@ -55,6 +55,19 @@ module EpisodesHelper
     end
   end
 
+  # The episode's video on each of its feeds' YouTube channels
+  def episode_youtube_statuses(episode)
+    return [] unless youtube_ui_enabled?(episode&.podcast_id)
+
+    Youtube::EpisodeStatus.for_episode(episode)
+  end
+
+  # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file
+  def episode_youtube_section(section)
+    start, stop = section
+    "#{start.to_f.to_time_summary} - #{stop ? stop.to_f.to_time_summary : t("episodes.youtube_statuses.to_the_end")}"
+  end
+
   def episode_integration_label(name, feed)
     "#{name} (#{feed.label})"
   end

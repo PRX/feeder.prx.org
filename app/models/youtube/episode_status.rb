@@ -1,0 +1,143 @@
+# frozen_string_literal: true
+
+module Youtube
+  # What the episode form shows for an episode's video on a feed's channel.
+  # It is read from feeder's own records, and never from YouTube.
+  class EpisodeStatus
+    IN_PROGRESS = %i[pending uploading processing].freeze
+    # Statuses with a line of explanation
+    HINTED = %i[archived disconnected incomplete missing not_publishable outdated waiting_for_quota].freeze
+
+    attr_reader :episode, :feed, :video
+
+    # One for each feed whose channel has, or is due, a video of the episode
+    def self.for_episode(episode)
+      return [] unless Youtube.enabled_for?(episode.podcast_id)
+
+      feeds = episode.feeds.to_a | episode.youtube_videos.current.filter_map(&:feed)
+      feeds.select { |feed| feed.youtube_channel_feed_binding && feed.youtube_config }
+        .map { |feed| new(episode, feed) }
+        .select(&:shown?)
+    end
+
+    def initialize(episode, feed)
+      @episode = episode
+      @feed = feed
+      @video = episode.youtube_video(feed.youtube_channel_feed_binding.channel_id)
+    end
+
+    def shown?
+      video.present? || (config.publish_enabled? && episode.youtube_candidate? && episode.feeds.include?(feed))
+    end
+
+    def status
+      @status ||= video ? video_status : episode_status
+    end
+
+    # Worth asking about again soon
+    def in_progress?
+      IN_PROGRESS.include?(status)
+    end
+
+    def url
+      video.url if video&.video_id.present? && !video.missing?
+    end
+
+    def privacy
+      video.privacy_status if url
+    end
+
+    def checked_at
+      video && (video.last_checked_at || video.updated_at)
+    end
+
+    def hint
+      if HINTED.include?(status)
+        status
+      elsif status == :ready && video.privacy_status == "private"
+        :ready
+      end
+    end
+
+    # The last thing that went wrong, when it still stands
+    def error
+      video&.last_error.presence
+    end
+
+    # YouTube's own word for why it failed or rejected the video
+    def failure_reason
+      video.failure_reason if status == :failed && error.nil?
+    end
+
+    def rejection_reason
+      video.rejection_reason if status == :rejected
+    end
+
+    # Why a change to the episode's details wasn't sent to YouTube
+    def details_problem
+      return unless url && !video.outdated?
+
+      meta = Youtube::Metadata.new(episode, feed)
+      meta.problem_message if meta.digest != video.metadata_digest && meta.problems.any?
+    end
+
+    # YouTube isn't told where the breaks are, so they are placed by hand
+    def ad_breaks
+      url ? video.ad_breaks : []
+    end
+
+    def removed_sections
+      url ? video.removed_sections : []
+    end
+
+    private
+
+    def config
+      feed.youtube_config
+    end
+
+    def video_status
+      if video.failed?
+        (video.failure_reason == "tooLong") ? :too_long : :failed
+      elsif video.rejected? || video.missing?
+        video.status.to_sym
+      elsif video.uploadable?
+        upload_status
+      elsif video.outdated?
+        :outdated
+      elsif video.ready? && episode.published? && Youtube::Quota.exhausted?(:queries)
+        :waiting_for_quota
+      else
+        video.status.to_sym
+      end
+    end
+
+    def upload_status
+      if disconnected?
+        :disconnected
+      elsif video.upload_session_uri.blank? && Youtube::Quota.exhausted?(:uploads)
+        :waiting_for_quota
+      else
+        video.status.to_sym
+      end
+    end
+
+    def episode_status
+      if disconnected?
+        :disconnected
+      elsif episode.published_at.nil?
+        :not_published
+      elsif config.publish_after.nil? || episode.published_at <= config.publish_after
+        :not_publishable
+      elsif episode.youtube_source.nil?
+        :incomplete
+      else
+        :pending
+      end
+    end
+
+    def disconnected?
+      !feed.youtube_channel_feed_binding.credential&.active?
+    end
+  end
+end

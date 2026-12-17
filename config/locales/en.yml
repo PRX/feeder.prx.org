@@ -453,6 +453,23 @@ en:
           pending: Pending
           processing: Processing
           staged: Staged
+        youtube_statuses:
+          archived: Archived
+          disconnected: Disconnected
+          failed: Failed
+          incomplete: Incomplete
+          missing: Missing
+          not_publishable: Not Included
+          not_published: Not Published
+          outdated: Outdated
+          pending: Pending
+          processing: Processing
+          published: Published
+          ready: Ready
+          rejected: Rejected
+          too_long: Too Long
+          uploading: Uploading
+          waiting_for_quota: Waiting for Quota
         media_statuses:
           complete: Complete
           draft: Draft
@@ -802,7 +819,30 @@ en:
       unpublish: Unpublish
       apple_status: Apple Status
       apple_hls_status: Apple HLS Video
+      youtube_status: YouTube
       last_updated: Last Updated
+    youtube_statuses:
+      view: View on YouTube
+      privacy: "Privacy:"
+      privacies:
+        public: Public
+        unlisted: Unlisted
+        private: Private
+      ad_breaks: "Ad breaks to place in YouTube Studio:"
+      removed_sections: "Sections marked for removal are still in this video:"
+      to_the_end: end
+      details_problem: "Not updated on YouTube: %{problem}."
+      failed_reason: YouTube could not process the video (%{reason}).
+      rejected_reason: YouTube rejected the video (%{reason}).
+      hints:
+        archived: Private on YouTube, because the episode is not in this feed.
+        disconnected: The YouTube channel needs reconnecting.
+        incomplete: The episode's video file is not ready.
+        missing: This video is no longer on YouTube.
+        not_publishable: Released before YouTube publishing was turned on for this feed.
+        outdated: The episode's video file has changed since this was uploaded.
+        ready: Uploaded, and private until the episode is released.
+        waiting_for_quota: Today's YouTube quota is used up. It resets at midnight Pacific time.
     form_tags:
       title: Categories
       help:

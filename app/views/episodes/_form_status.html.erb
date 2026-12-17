@@ -53,6 +53,10 @@
     <% if episode.persisted? && (hls_feeds = episode_apple_hls_feeds(episode)).any? %>
       <%= render "apple_hls_statuses", episode: episode, feeds: hls_feeds, poll: true %>
     <% end %>
+
+    <% if episode.persisted? && (youtube_statuses = episode_youtube_statuses(episode)).any? %>
+      <%= render "youtube_statuses", episode: episode, statuses: youtube_statuses %>
+    <% end %>
   </div>
 
   <%= render "layouts/stale_record_field", form: form %>

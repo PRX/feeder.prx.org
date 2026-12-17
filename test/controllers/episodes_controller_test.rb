@@ -90,6 +90,26 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_not_requested :any, /aardvark/
   end
 
+  test "renders YouTube status badges" do
+    video_episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+
+    get edit_episode_url(video_episode)
+
+    assert_response :success
+    assert_select "turbo-frame#youtube-statuses", count: 0
+
+    feed = podcast.default_feed
+    create(:youtube_channel_feed_binding, feed: feed, credential: create(:youtube_credential, account_id: podcast.account_id))
+    create(:youtube_config, feed: feed).update_column(:publish_after, 1.week.ago)
+
+    get edit_episode_url(video_episode)
+
+    assert_response :success
+    assert_select "turbo-frame#youtube-statuses .prx-badge-pending", text: "Pending"
+    assert_select "turbo-frame#youtube-statuses a[data-controller=polling][href=?]", episode_youtube_status_path(video_episode)
+    assert_not_requested :any, /googleapis/
+  end
+
   test "authorizes editing podcasts" do
     podcast.update(prx_account_uri: "/api/v1/accounts/456")
     get edit_episode_url(episode)

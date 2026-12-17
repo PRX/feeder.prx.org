@@ -1,0 +1,220 @@
+require "test_helper"
+
+describe Youtube::EpisodeStatus do
+  let(:podcast) { create(:podcast) }
+  let(:feed) { podcast.default_feed }
+  let(:credential) { create(:youtube_credential, account_id: podcast.account_id, channel_id: "UC1") }
+  let(:binding) { create(:youtube_channel_feed_binding, feed: feed, credential: credential) }
+  let(:config) { create(:youtube_config, feed: feed) }
+  let(:episode) { create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago) }
+
+  before do
+    binding
+    config.update_column(:publish_after, 1.week.ago)
+  end
+
+  def with_cache(&block)
+    Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new, &block)
+  end
+
+  def create_video(**attrs)
+    create(:youtube_video, episode: episode, feed: feed, credential: credential, **attrs)
+  end
+
+  def status
+    Youtube::EpisodeStatus.new(episode.reload, feed.reload)
+  end
+
+  describe ".for_episode" do
+    it "has a status for each feed that publishes the episode to youtube" do
+      other = create(:public_feed, podcast: podcast)
+      episode.update!(feeds: [feed, other])
+
+      statuses = Youtube::EpisodeStatus.for_episode(episode)
+
+      assert_equal [feed], statuses.map(&:feed)
+      assert_equal :pending, statuses.first.status
+    end
+
+    it "leaves out audio episodes" do
+      audio = create(:episode_with_media, podcast: podcast, published_at: 1.day.ago)
+
+      assert_empty Youtube::EpisodeStatus.for_episode(audio)
+    end
+
+    it "leaves out feeds that are not publishing, unless they have a video" do
+      config.update!(publish_enabled: false)
+      assert_empty Youtube::EpisodeStatus.for_episode(episode)
+
+      create_video(video_id: "vid1", status: "published")
+      assert_equal [:published], Youtube::EpisodeStatus.for_episode(episode.reload).map(&:status)
+    end
+
+    it "keeps the video of an episode that left the feed" do
+      create_video(video_id: "vid1", status: "archived", privacy_status: "private")
+      episode.update!(feeds: [])
+
+      assert_equal [:archived], Youtube::EpisodeStatus.for_episode(episode.reload).map(&:status)
+    end
+
+    it "is empty when youtube is not set up" do
+      Youtube.stub(:enabled_for?, false) do
+        assert_empty Youtube::EpisodeStatus.for_episode(episode)
+      end
+    end
+  end
+
+  describe "before there is a video" do
+    it "is pending once the episode has a release time and a file" do
+      assert_equal :pending, status.status
+      assert status.in_progress?
+      assert_nil status.url
+      assert_nil status.checked_at
+    end
+
+    it "is not published for a draft" do
+      episode.update_column(:published_at, nil)
+
+      assert_equal :not_published, status.status
+      refute status.in_progress?
+    end
+
+    it "is not included when released before publishing was turned on" do
+      episode.update_column(:published_at, 2.weeks.ago)
+
+      assert_equal :not_publishable, status.status
+      assert_equal :not_publishable, status.hint
+    end
+
+    it "is incomplete until the file is processed" do
+      episode.uncut.update_column(:status, "processing")
+
+      assert_equal :incomplete, status.status
+    end
+
+    it "is disconnected when the channel needs reconnecting" do
+      credential.mark_revoked!
+
+      assert_equal :disconnected, status.status
+    end
+  end
+
+  describe "with a video" do
+    it "follows the video" do
+      video = create_video
+
+      %w[pending uploading processing].each do |name|
+        video.update!(status: name)
+        assert_equal name.to_sym, status.status
+        assert status.in_progress?
+      end
+
+      video.update!(video_id: "vid1", privacy_status: "public")
+      %w[ready published archived rejected missing].each do |name|
+        video.update!(status: name)
+        assert_equal name.to_sym, status.status
+        refute status.in_progress?
+      end
+    end
+
+    it "links to the video with its privacy" do
+      create_video(video_id: "vid1", status: "published", privacy_status: "unlisted", last_checked_at: 1.hour.ago)
+
+      assert_equal "https://www.youtube.com/watch?v=vid1", status.url
+      assert_equal "unlisted", status.privacy
+      assert_in_delta 1.hour.ago, status.checked_at, 5.seconds
+      assert_nil status.hint
+    end
+
+    it "does not link to a video that is gone" do
+      create_video(video_id: "vid1", status: "missing")
+
+      assert_nil status.url
+      assert_equal :missing, status.hint
+    end
+
+    it "explains a video waiting for its release" do
+      episode.update_column(:published_at, 1.day.from_now)
+      create_video(video_id: "vid1", status: "ready", privacy_status: "private")
+
+      assert_equal :ready, status.status
+      assert_equal :ready, status.hint
+    end
+
+    it "is outdated when the episode's file changes" do
+      create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+
+      assert_equal :outdated, status.status
+      assert_equal :outdated, status.hint
+      assert_equal "https://www.youtube.com/watch?v=vid1", status.url
+    end
+
+    it "is too long when the channel cannot take it" do
+      create_video(status: "failed", failure_reason: "tooLong", last_error: "This channel can only upload videos up to 15 minutes long.")
+
+      assert_equal :too_long, status.status
+      assert_match(/15 minutes/, status.error)
+      assert_nil status.failure_reason
+    end
+
+    it "gives youtube's reason for a failure or rejection" do
+      video = create_video(video_id: "vid1", status: "failed", failure_reason: "codec")
+      assert_equal :failed, status.status
+      assert_equal "codec", status.failure_reason
+      assert_nil status.error
+
+      video.update!(status: "rejected", rejection_reason: "duplicate")
+      assert_equal "duplicate", status.rejection_reason
+      assert_nil status.failure_reason
+    end
+
+    it "waits for quota" do
+      video = create_video(status: "pending")
+
+      with_cache do
+        Youtube::Quota.exhaust!(:uploads)
+        assert_equal :waiting_for_quota, status.status
+        refute status.in_progress?
+
+        video.update!(status: "uploading", upload_session_uri: "https://upload.test/session")
+        assert_equal :uploading, status.status
+
+        video.update!(status: "ready", video_id: "vid1", upload_session_uri: nil, privacy_status: "private")
+        assert_equal :ready, status.status
+
+        Youtube::Quota.exhaust!(:queries)
+        assert_equal :waiting_for_quota, status.status
+      end
+    end
+
+    it "is disconnected while an upload cannot carry on" do
+      create_video(status: "uploading")
+      credential.mark_revoked!
+
+      assert_equal :disconnected, status.status
+    end
+
+    it "says why a change was not sent to youtube" do
+      video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
+      video.update!(metadata_digest: Youtube::Metadata.new(episode, feed).digest)
+      assert_nil status.details_problem
+
+      episode.update_column(:title, "a" * 101)
+
+      assert_equal "The title is longer than YouTube's 100 characters", status.details_problem
+    end
+
+    it "lists the breaks and removed sections of an uploaded video" do
+      episode.uncut.update_column(:segmentation, [[nil, 60.5], [60.5, 300], [320.25, nil]])
+      video = create_video(status: "uploading")
+
+      assert_empty status.ad_breaks
+      assert_empty status.removed_sections
+
+      video.update!(video_id: "vid1", status: "published")
+
+      assert_equal [60.5, 300], status.ad_breaks
+      assert_equal [[300, 320.25]], status.removed_sections
+    end
+  end
+end

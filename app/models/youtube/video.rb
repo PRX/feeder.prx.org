@@ -79,6 +79,42 @@ module Youtube
       current if current && current.guid == source_guid
     end
 
+    # The episode's file was replaced after this one went to YouTube
+    def outdated?
+      video_id.present? && source.nil?
+    end
+
+    # How much of the file has been sent, as a percentage
+    def progress
+      return 0 unless source_size.to_i.positive?
+
+      (bytes_uploaded.to_f / source_size * 100).floor.clamp(0, 100)
+    end
+
+    # The kept ranges of the file on YouTube. Breaks can change without a
+    # new upload, so the episode's own are used while its file is the same.
+    def segmentation
+      segments = source ? source.segmentation : source_segmentation
+      Array(segments).select { |segment| segment.is_a?(Array) }
+    end
+
+    # Where the breaks fall, in seconds into the file
+    def ad_breaks
+      segmentation[0...-1].map(&:last).compact
+    end
+
+    # Sections marked for removal, which are still in the file. The last
+    # has no end when it runs to the end of the file.
+    def removed_sections
+      segments = segmentation
+      return [] if segments.empty?
+
+      removed = segments.each_cons(2).reject { |before, after| before.last == after.first }.map { |before, after| [before.last, after.first] }
+      removed.unshift([0, segments.first.first]) if segments.first.first.to_f.positive?
+      removed.push([segments.last.last, nil]) if segments.last.last.present?
+      removed
+    end
+
     # One worker uploads a video at a time. A second delivery of the same
     # job finds the lease taken.
     def claim_lease

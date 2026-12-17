@@ -30,4 +30,26 @@ describe EpisodeYoutube do
       assert_nil passthru.reload.youtube_source
     end
   end
+
+  describe "#youtube_candidate?" do
+    it "is a video episode, even before its file is ready" do
+      assert create(:hls_video_episode, uncut_status: "processing").youtube_candidate?
+    end
+
+    it "is a passthru episode with a video file" do
+      episode = create(:episode, medium: "passthru", segment_count: 1)
+      create(:content, episode: episode, status: "complete", medium: "video", mime_type: "video/mp4", original_url: "s3://prx-testing/test/video.mp4")
+
+      assert episode.reload.youtube_candidate?
+    end
+
+    it "is not an audio episode" do
+      refute create(:episode_with_media).youtube_candidate?
+
+      passthru = create(:episode, medium: "passthru", segment_count: 1)
+      create(:content, episode: passthru, status: "complete")
+
+      refute passthru.reload.youtube_candidate?
+    end
+  end
 end
