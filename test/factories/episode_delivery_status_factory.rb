@@ -41,4 +41,14 @@ FactoryBot.define do
     source_media_version_id { 1 }
     source_fetch_count { 0 }
   end
+
+  factory :youtube_episode_delivery_status, class: "Youtube::EpisodeDeliveryStatus" do
+    association :episode
+
+    integration { Integrations::EpisodeDeliveryStatus.integrations[:youtube] }
+    youtube_channel_id { "UCchannel" }
+    uploaded { false }
+    delivered { false }
+    asset_processing_attempts { 0 }
+  end
 end

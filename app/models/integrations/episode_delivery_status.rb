@@ -8,7 +8,8 @@ module Integrations
 
     INTEGRATION_CLASSES = {
       "apple" => "Apple::EpisodeDeliveryStatus",
-      "megaphone" => "Megaphone::EpisodeDeliveryStatus"
+      "megaphone" => "Megaphone::EpisodeDeliveryStatus",
+      "youtube" => "Youtube::EpisodeDeliveryStatus"
     }.freeze
 
     def self.find_sti_class(type_name)

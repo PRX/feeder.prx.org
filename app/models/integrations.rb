@@ -3,5 +3,5 @@ module Integrations
     "integrations_"
   end
 
-  INTEGRATIONS = %i[apple megaphone]
+  INTEGRATIONS = %i[apple megaphone youtube]
 end

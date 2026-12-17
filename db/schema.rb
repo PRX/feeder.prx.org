@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_16_000005) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -291,10 +291,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_16_000005) do
     t.bigint "source_size"
     t.string "source_url"
     t.boolean "uploaded", default: false
+    t.string "youtube_channel_id"
     t.index ["apple_show_id"], name: "index_integrations_episode_delivery_statuses_on_apple_show_id"
     t.index ["episode_id", "created_at"], name: "index_apple_episode_delivery_statuses_on_episode_id_created_at", include: ["delivered", "id"]
     t.index ["episode_id"], name: "index_integrations_episode_delivery_statuses_on_episode_id"
     t.check_constraint "integration IS DISTINCT FROM 0 OR apple_show_id IS NOT NULL", name: "apple_delivery_statuses_require_show"
+    t.check_constraint "integration IS DISTINCT FROM 2 OR youtube_channel_id IS NOT NULL", name: "youtube_delivery_statuses_require_channel"
   end
 
   create_table "itunes_categories", id: :serial, force: :cascade do |t|
