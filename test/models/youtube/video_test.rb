@@ -100,14 +100,11 @@ describe Youtube::Video do
       assert Youtube::Video.new(status: "published", retry_after: 1.hour.ago, superseded_at: Time.current).unfinished?
     end
 
-    it "goes on however often a call has failed" do
+    it "goes on however often a call has failed, and however long it takes" do
       assert Youtube::Video.new(status: "pending", error_count: 50, retry_after: 1.hour.from_now).unfinished?
       assert Youtube::Video.new(status: "published", error_count: 50, retry_after: 1.hour.from_now).unfinished?
-    end
-
-    it "ends when nothing happens for too long" do
-      refute Youtube::Video.new(status: "published", retry_after: 2.days.ago).unfinished?
-      refute Youtube::Video.new(status: "processing", uploaded_at: 2.days.ago).unfinished?
+      assert Youtube::Video.new(status: "published", retry_after: 1.month.ago).unfinished?
+      assert Youtube::Video.new(status: "processing", uploaded_at: 1.month.ago).unfinished?
     end
   end
 

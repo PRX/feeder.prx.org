@@ -7,9 +7,6 @@ module Youtube
     # How long a worker holds a video without reporting progress
     LEASE = 10.minutes
     MAX_RETRY_WAIT = 6.hours
-    # After this long with nothing happening, the pipeline stops coming back
-    # for a video
-    STALE_AFTER = 1.day
 
     belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_videos
     belongs_to :feed, -> { with_deleted }, class_name: "::Feed", optional: true
@@ -64,10 +61,7 @@ module Youtube
     # Still on its way to YouTube, or with a call to try again, so the
     # publishing pipeline has to come back for it
     def unfinished?
-      return true if uploadable?
-      return retry_after > STALE_AFTER.ago if retry_after.present?
-
-      processing? && superseded_at.nil? && (uploaded_at || updated_at) > STALE_AFTER.ago
+      uploadable? || retry_after.present? || (processing? && superseded_at.nil?)
     end
 
     # Take in YouTube's copy of the video. It returns none for one that is
