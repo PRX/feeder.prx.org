@@ -66,7 +66,9 @@ module Youtube
     end
 
     def hint
-      if HINTED.include?(status)
+      if status == :archived && video.published?
+        :private_on_youtube
+      elsif HINTED.include?(status)
         status
       elsif status == :ready && video.privacy_status == "private"
         :ready
@@ -121,6 +123,9 @@ module Youtube
         :outdated
       elsif video.ready? && episode.published? && Youtube::Quota.exhausted?(:queries)
         :waiting_for_quota
+      elsif video.published? && video.privacy_status == "private" && config.privacy_status != "private"
+        # made private on YouTube itself, which feeder leaves alone
+        :archived
       else
         video.status.to_sym
       end

@@ -38,6 +38,16 @@ begin
       job_class: "Youtube::Publisher",
       job_method: "sweep!"
     )
+
+    # daily, after YouTube's quota resets at midnight Pacific
+    SayWhen.schedule(
+      group: "application",
+      name: "youtube_recheck",
+      trigger_strategy: "cron",
+      trigger_options: {expression: "0 15 9 * * ?", time_zone: "UTC"},
+      job_class: "Youtube::Recheck",
+      job_method: "run!"
+    )
   end
 rescue ActiveRecord::StatementInvalid => e
   puts "Failed to init say_when job: #{e.inspect}"

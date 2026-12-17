@@ -847,6 +847,7 @@ en:
         missing: This video is no longer on YouTube.
         not_publishable: Released before YouTube publishing was turned on for this feed.
         outdated: The episode's video file has changed since this was uploaded.
+        private_on_youtube: This video was made private on YouTube.
         ready: Uploaded, and private until the episode is released.
         waiting_for_quota: Today's YouTube quota is used up. It resets at midnight Pacific time.
     form_tags:

@@ -209,6 +209,29 @@ describe Youtube::Credential do
     end
   end
 
+  it "forgets what youtube returned about its videos when it is removed" do
+    credential = create(:youtube_credential)
+    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published", api_response: {"id" => "vid1"})
+    stub_revoke
+
+    assert credential.destroy
+
+    assert_nil video.reload.api_response
+    assert_nil video.credential_id
+    assert_equal "vid1", video.video_id
+  end
+
+  it "keeps its videos as they are when it cannot be removed" do
+    credential = create(:youtube_credential)
+    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published", api_response: {"id" => "vid1"})
+    stub_revoke(status: 500)
+
+    refute credential.destroy
+
+    assert_equal({"id" => "vid1"}, video.reload.api_response)
+    assert_equal credential.id, video.credential_id
+  end
+
   describe "#refresh_channel!" do
     it "reads the channel's upload limits again" do
       credential = create(:youtube_credential, channel_id: "UC123", long_uploads_status: "eligible")

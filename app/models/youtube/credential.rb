@@ -32,6 +32,7 @@ module Youtube
     validates :channel_id, presence: true, uniqueness: {scope: :account_id}
 
     before_destroy :protect_connected_credential, :revoke_grant
+    before_destroy :forget_video_snapshots, prepend: true
 
     scope :for_account, ->(account_id) { where(account_id: account_id) }
 
@@ -166,6 +167,11 @@ module Youtube
 
       errors.add(:base, :in_use)
       throw :abort
+    end
+
+    # What YouTube returned about the channel's videos goes with the grant
+    def forget_video_snapshots
+      videos.update_all(api_response: nil)
     end
 
     # YouTube's developer policies require revoking the grant on disconnect

@@ -141,6 +141,20 @@ describe Youtube::EpisodeStatus do
       assert_equal :ready, status.hint
     end
 
+    it "says when a video was made private on youtube itself" do
+      video = create_video(video_id: "vid1", status: "published", privacy_status: "private")
+
+      assert_equal :archived, status.status
+      assert_equal :private_on_youtube, status.hint
+
+      video.update!(status: "archived")
+      assert_equal :archived, status.hint
+
+      video.update!(status: "published")
+      config.update!(privacy_status: "private")
+      assert_equal :published, status.status
+    end
+
     it "is outdated when the episode's file changes" do
       create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
 
