@@ -36,7 +36,7 @@ module EpisodesHelper
 
   def apple_hls_ui_enabled?(podcast_id)
     if Rails.env.production?
-      [284, 9003, 16462].include?(podcast_id)
+      [284, 9003, 12138, 16462].include?(podcast_id)
     else
       true
     end
