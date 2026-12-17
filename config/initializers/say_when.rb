@@ -29,6 +29,15 @@ begin
       job_class: "Podcast",
       job_method: "release!"
     )
+
+    SayWhen.schedule(
+      group: "application",
+      name: "youtube_sweep",
+      trigger_strategy: "cron",
+      trigger_options: {expression: "0 2/5 * * * ?", time_zone: "UTC"},
+      job_class: "Youtube::Publisher",
+      job_method: "sweep!"
+    )
   end
 rescue ActiveRecord::StatementInvalid => e
   puts "Failed to init say_when job: #{e.inspect}"

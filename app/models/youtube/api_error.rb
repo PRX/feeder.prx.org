@@ -34,6 +34,11 @@ module Youtube
       @reason = reason
     end
 
+    # The message, led by YouTube's reason when it has one
+    def description
+      (reason.blank? || message.start_with?(reason)) ? message : "#{reason}: #{message}"
+    end
+
     def unauthorized?
       status == 401
     end

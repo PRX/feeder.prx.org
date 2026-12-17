@@ -11,6 +11,8 @@ module Youtube
 
     # 50 playlists to a page
     MAX_PLAYLIST_PAGES = 4
+    VIDEO_PARTS = "snippet,status,processingDetails"
+    VIDEOS_PER_REQUEST = 50
 
     attr_reader :access_token
 
@@ -52,6 +54,37 @@ module Youtube
       Array(res.items).filter_map do |item|
         Category.new(id: item.id, title: item.snippet.title) if item.snippet&.assignable
       end
+    end
+
+    # YouTube's video resources by id. One it doesn't return is gone.
+    def videos(ids)
+      ids.each_slice(VIDEOS_PER_REQUEST).flat_map do |batch|
+        json = request { service.list_videos(VIDEO_PARTS, id: batch.join(","), options: {skip_deserialization: true}) }
+        JSON.parse(json)["items"] || []
+      end.index_by { |item| item["id"] }
+    end
+
+    # Replaces every writable property of each part in the resource
+    def update_video(resource)
+      parts = resource.keys.map(&:to_s) - ["id"]
+      options = {skip_serialization: true, skip_deserialization: true}
+      JSON.parse(request { service.update_video(parts.join(","), resource.to_json, options: options) })
+    end
+
+    def add_to_playlist(playlist_id, video_id)
+      resource_id = Google::Apis::YoutubeV3::ResourceId.new(kind: "youtube#video", video_id: video_id)
+      snippet = Google::Apis::YoutubeV3::PlaylistItemSnippet.new(playlist_id: playlist_id, resource_id: resource_id)
+      item = Google::Apis::YoutubeV3::PlaylistItem.new(snippet: snippet)
+      request { service.insert_playlist_item("snippet", item) }.id
+    end
+
+    def playlist_item_id(playlist_id, video_id)
+      res = request { service.list_playlist_items("id", playlist_id: playlist_id, video_id: video_id, max_results: 1) }
+      Array(res.items).first&.id
+    end
+
+    def remove_from_playlist(playlist_item_id)
+      request { service.delete_playlist_item(playlist_item_id) }
     end
 
     private

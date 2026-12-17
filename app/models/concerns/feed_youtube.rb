@@ -4,6 +4,8 @@ module FeedYoutube
   extend ActiveSupport::Concern
 
   included do
+    include AdvisoryLocks
+
     has_one :youtube_channel_feed_binding,
       class_name: "Youtube::ChannelFeedBinding",
       dependent: :destroy,
@@ -52,6 +54,11 @@ module FeedYoutube
     return false unless youtube_enabled? && youtube_config&.publish_enabled?
 
     !!youtube_channel_feed_binding&.credential&.active?
+  end
+
+  # The pipeline and the sweep both publish a feed's videos, one at a time
+  def with_youtube_lock(&block)
+    with_advisory_lock(AdvisoryLocks::FEED_YOUTUBE_ADVISORY_LOCK_TYPE, &block)
   end
 
   private

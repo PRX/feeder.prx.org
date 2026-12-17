@@ -102,6 +102,91 @@ describe Youtube::Api do
     end
   end
 
+  describe "videos" do
+    let(:videos_url) { "https://youtube.googleapis.com/youtube/v3/videos" }
+
+    it "reads videos by id, as youtube's own json" do
+      items = [{id: "a", status: {uploadStatus: "processed", privacyStatus: "private"}}, {id: "c", status: {uploadStatus: "uploaded"}}]
+      req = stub_request(:get, videos_url).with(query: {part: "snippet,status,processingDetails", id: "a,b,c"})
+        .to_return(status: 200, body: {items: items}.to_json, headers: json)
+
+      videos = api.videos(%w[a b c])
+
+      assert_requested req
+      assert_equal %w[a c], videos.keys
+      assert_equal "processed", videos["a"].dig("status", "uploadStatus")
+      assert_nil videos["b"]
+    end
+
+    it "asks for many videos a page at a time" do
+      ids = (1..60).map { |n| "v#{n}" }
+      first = stub_request(:get, videos_url).with(query: hash_including(id: ids.first(50).join(",")))
+        .to_return(status: 200, body: {items: [{id: "v1"}]}.to_json, headers: json)
+      second = stub_request(:get, videos_url).with(query: hash_including(id: ids.last(10).join(",")))
+        .to_return(status: 200, body: {items: [{id: "v60"}]}.to_json, headers: json)
+
+      videos = api.videos(ids)
+
+      assert_requested first
+      assert_requested second
+      assert_equal %w[v1 v60], videos.keys
+    end
+
+    it "updates the parts of a video that it is given" do
+      resource = {"id" => "a", "status" => {"privacyStatus" => "public", "embeddable" => true}}
+      req = stub_request(:put, videos_url)
+        .with(query: {part: "status"}, body: resource.to_json, headers: {"Content-Type" => "application/json", "Authorization" => "Bearer access-1"})
+        .to_return(status: 200, body: resource.to_json, headers: json)
+
+      updated = api.update_video(resource)
+
+      assert_requested req
+      assert_equal "public", updated.dig("status", "privacyStatus")
+    end
+
+    it "raises youtube's reason when an update is refused" do
+      body = {error: {code: 403, message: "Not allowed", errors: [{reason: "forbiddenPrivacySetting"}]}}
+      stub_request(:put, videos_url).with(query: hash_including({})).to_return(status: 403, body: body.to_json, headers: json)
+
+      err = assert_raises(Youtube::ApiError) { api.update_video({"id" => "a", "status" => {}}) }
+
+      assert_equal "forbiddenPrivacySetting", err.reason
+      assert_equal "forbiddenPrivacySetting: Not allowed", err.description
+      refute err.retryable?
+    end
+  end
+
+  describe "playlist items" do
+    let(:items_url) { "https://youtube.googleapis.com/youtube/v3/playlistItems" }
+
+    it "adds a video to a playlist" do
+      body = {snippet: {playlistId: "PL1", resourceId: {kind: "youtube#video", videoId: "vid1"}}}
+      req = stub_request(:post, items_url).with(query: {part: "snippet"}, body: body.to_json)
+        .to_return(status: 200, body: {id: "item-1"}.to_json, headers: json)
+
+      assert_equal "item-1", api.add_to_playlist("PL1", "vid1")
+      assert_requested req
+    end
+
+    it "finds a video's place in a playlist" do
+      stub_request(:get, items_url).with(query: {part: "id", playlistId: "PL1", videoId: "vid1", maxResults: "1"})
+        .to_return(status: 200, body: {items: [{id: "item-1"}]}.to_json, headers: json)
+      stub_request(:get, items_url).with(query: {part: "id", playlistId: "PL1", videoId: "vid2", maxResults: "1"})
+        .to_return(status: 200, body: {items: []}.to_json, headers: json)
+
+      assert_equal "item-1", api.playlist_item_id("PL1", "vid1")
+      assert_nil api.playlist_item_id("PL1", "vid2")
+    end
+
+    it "removes a video from a playlist" do
+      req = stub_request(:delete, items_url).with(query: {id: "item-1"}).to_return(status: 204, body: "")
+
+      api.remove_from_playlist("item-1")
+
+      assert_requested req
+    end
+  end
+
   describe "#video_categories" do
     it "lists the categories a video can be given" do
       items = [

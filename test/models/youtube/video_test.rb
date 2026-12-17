@@ -174,4 +174,75 @@ describe Youtube::Video do
       refute video.uploadable?
     end
   end
+
+  describe "#record_remote" do
+    def resource(status)
+      {"id" => "vid1", "snippet" => {"title" => "On YouTube"}, "status" => status}
+    end
+
+    it "is ready once youtube has processed it" do
+      video.update!(status: "processing", video_id: "vid1", privacy_status: "private")
+
+      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "private"))
+
+      assert video.ready?
+      assert_equal "processed", video.upload_status
+      assert_equal "On YouTube", video.api_response.dig("snippet", "title")
+      assert_in_delta Time.current, video.last_checked_at, 5.seconds
+    end
+
+    it "keeps its place when it is only looked at again" do
+      video.update!(status: "published", video_id: "vid1", privacy_status: "public")
+
+      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "unlisted"))
+
+      assert video.published?
+      assert_equal "unlisted", video.privacy_status
+    end
+
+    it "records why youtube failed or rejected it" do
+      video.update!(status: "processing", video_id: "vid1", retry_after: 1.hour.from_now)
+
+      video.record_remote(resource("uploadStatus" => "failed", "failureReason" => "codec"))
+      assert video.failed?
+      assert_equal "codec", video.failure_reason
+      assert_nil video.retry_after
+
+      video.record_remote(resource("uploadStatus" => "rejected", "rejectionReason" => "duplicate"))
+      assert video.rejected?
+      assert_equal "duplicate", video.rejection_reason
+    end
+
+    it "is missing when youtube no longer has it" do
+      video.update!(status: "published", video_id: "vid1", privacy_status: "public", api_response: {"id" => "vid1"})
+
+      video.record_remote(nil)
+
+      assert video.missing?
+      assert_nil video.api_response
+      assert_equal "public", video.privacy_status
+
+      video.update!(status: "published")
+      video.record_remote(resource("uploadStatus" => "deleted"))
+      assert video.missing?
+    end
+
+    it "is found again when youtube returns it" do
+      video.update!(status: "missing", video_id: "vid1")
+
+      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "private"))
+
+      assert video.ready?
+    end
+  end
+
+  it "knows when a worker holds its lease" do
+    refute video.leased?
+
+    video.update!(locked_until: 1.minute.from_now)
+    assert video.leased?
+
+    video.update!(locked_until: 1.minute.ago)
+    refute video.leased?
+  end
 end

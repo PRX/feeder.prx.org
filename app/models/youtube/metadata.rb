@@ -85,6 +85,33 @@ module Youtube
       }
     end
 
+    # An update replaces every writable property of the parts it sends, so
+    # what feeder doesn't manage is carried over from YouTube's copy.
+    def update_body(current, privacy_status:)
+      kept = (current["snippet"] || {}).slice("categoryId", "defaultLanguage", "defaultAudioLanguage")
+
+      {
+        "id" => current["id"],
+        "snippet" => kept.merge(insert_body(privacy_status: privacy_status)[:snippet].stringify_keys),
+        "status" => status_body(current, privacy_status: privacy_status)["status"],
+        "paidProductPlacementDetails" => {"hasPaidProductPlacement" => config.paid_product_placement}
+      }
+    end
+
+    # The update that only changes who can see the video
+    def status_body(current, privacy_status:)
+      kept = (current["status"] || {}).slice("embeddable", "license", "publicStatsViewable")
+
+      {
+        "id" => current["id"],
+        "status" => kept.merge(
+          "privacyStatus" => privacy_status,
+          "selfDeclaredMadeForKids" => config.made_for_kids,
+          "containsSyntheticMedia" => config.contains_synthetic_media
+        )
+      }
+    end
+
     private
 
     def fit?

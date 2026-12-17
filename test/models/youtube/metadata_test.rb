@@ -137,4 +137,48 @@ describe Youtube::Metadata do
       refute meta.insert_body(privacy_status: "public")[:snippet].key?(:categoryId)
     end
   end
+
+  describe "updating a video" do
+    let(:current) do
+      {
+        "id" => "vid1",
+        "snippet" => {"title" => "Old", "categoryId" => "22", "defaultLanguage" => "en", "channelId" => "UC1", "thumbnails" => {}},
+        "status" => {"uploadStatus" => "processed", "privacyStatus" => "private", "embeddable" => false, "license" => "creativeCommon", "publicStatsViewable" => true}
+      }
+    end
+
+    before { config }
+
+    it "keeps what feeder does not manage" do
+      body = meta.update_body(current, privacy_status: "public")
+
+      assert_equal %w[id snippet status paidProductPlacementDetails], body.keys
+      assert_equal "vid1", body["id"]
+      assert_equal({"categoryId" => "22", "defaultLanguage" => "en", "title" => "The Title", "description" => "Hello there", "tags" => ["Comedy"]}, body["snippet"])
+      assert_equal "public", body["status"]["privacyStatus"]
+      assert_equal false, body["status"]["embeddable"]
+      assert_equal "creativeCommon", body["status"]["license"]
+      assert_equal true, body["status"]["publicStatsViewable"]
+      refute body["status"].key?("uploadStatus")
+      assert_equal({"hasPaidProductPlacement" => false}, body["paidProductPlacementDetails"])
+    end
+
+    it "sets the feed's category over the one on youtube" do
+      config.update!(category_id: "24")
+
+      assert_equal "24", meta.update_body(current, privacy_status: "public").dig("snippet", "categoryId")
+    end
+
+    it "changes only the status part for a privacy change" do
+      config.update!(made_for_kids: true)
+
+      body = meta.status_body(current, privacy_status: "unlisted")
+
+      assert_equal %w[id status], body.keys
+      assert_equal "unlisted", body["status"]["privacyStatus"]
+      assert_equal true, body["status"]["selfDeclaredMadeForKids"]
+      assert_equal false, body["status"]["containsSyntheticMedia"]
+      assert_equal false, body["status"]["embeddable"]
+    end
+  end
 end

@@ -105,7 +105,7 @@ module Youtube
     end
 
     def record_api_error(video, error)
-      message = [error.reason, error.message].compact.uniq.join(": ")
+      message = error.description
 
       if error.quota?
         video.update!(last_error: message, retry_after: Youtube::Quota.exhaust!(:uploads))

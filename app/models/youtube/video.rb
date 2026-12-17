@@ -53,6 +53,26 @@ module Youtube
       retry_after.present? && retry_after.future?
     end
 
+    def leased?
+      locked_until.present? && locked_until.future?
+    end
+
+    # Take in YouTube's copy of the video. It returns none for one that is
+    # gone.
+    def record_remote(resource)
+      remote = resource&.dig("status") || {}
+      attrs = {api_response: resource, last_checked_at: Time.current, upload_status: remote["uploadStatus"]}
+
+      case remote["uploadStatus"]
+      when nil, "deleted" then attrs.merge!(status: :missing, api_response: nil, retry_after: nil)
+      when "processed" then attrs[:status] = :ready if processing? || missing?
+      when "failed" then attrs.merge!(status: :failed, failure_reason: remote["failureReason"], retry_after: nil)
+      when "rejected" then attrs.merge!(status: :rejected, rejection_reason: remote["rejectionReason"], retry_after: nil)
+      end
+
+      update!(privacy_status: remote["privacyStatus"] || privacy_status, **attrs)
+    end
+
     # The file it was made from, while that is still the episode's
     def source
       current = episode.youtube_source

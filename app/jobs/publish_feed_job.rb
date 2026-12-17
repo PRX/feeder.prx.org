@@ -28,6 +28,7 @@ class PublishFeedJob < ApplicationJob
     podcast.feeds.each do |feed|
       feed.integration_types.each { |integration| publish_integration(podcast, feed, integration) }
       publish_apple_hls(podcast, feed)
+      publish_youtube(podcast, feed)
     end
 
     # After integrations, publish RSS, if appropriate
@@ -106,6 +107,23 @@ class PublishFeedJob < ApplicationJob
       end
     rescue => e
       Rails.logger.error("Apple HLS publish failed", context.merge(error: e))
+      PublishingPipelineState.error_integration!(podcast)
+    end
+  end
+
+  # What goes wrong with a video is kept on its row, and uploads run in
+  # their own jobs, so only an unexpected error runs the pipeline again.
+  def publish_youtube(podcast, feed)
+    return unless feed.publish_youtube?
+
+    context = {feed_id: feed.id, youtube_channel_id: feed.youtube_channel_feed_binding.channel_id}
+
+    Rails.logger.tagged("youtube", "feed:#{feed.id}") do
+      Rails.logger.info("Starting YouTube publish", context)
+      videos = Youtube::Publisher.new(feed).publish!
+      Rails.logger.info("Completed YouTube publish", context.merge(videos: videos.size))
+    rescue => e
+      Rails.logger.error("YouTube publish failed", context.merge(error: e))
       PublishingPipelineState.error_integration!(podcast)
     end
   end
