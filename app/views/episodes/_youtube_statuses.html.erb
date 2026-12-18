@@ -44,6 +44,7 @@
         <p class="status-text mt-2">
           <%= link_to t(".#{action}"), episode_youtube_status_path(episode, feed_id: status.feed.id), method: :put, class: "btn btn-sm btn-outline-primary", data: {confirm: t(".#{action}_confirm")} %>
         </p>
+        <p class="status-text mt-2"><%= youtube_upload_notice %></p>
       <% end %>
 
       <% if (replaced = status.replaced_video) %>

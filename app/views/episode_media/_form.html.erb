@@ -19,6 +19,9 @@
 
     <div class="row mx-2">
       <div class="col-lg-12">
+        <% if episode_youtube_upload_notice?(episode) %>
+          <div class="alert alert-info lh-sm" role="note"><%= t(".youtube_upload") %> <%= youtube_upload_notice %></div>
+        <% end %>
         <% if episode.medium_uncut? || episode.medium_video? %>
           <%= render "form_uncut", episode: episode, form: form %>
         <% elsif episode.medium_override? %>

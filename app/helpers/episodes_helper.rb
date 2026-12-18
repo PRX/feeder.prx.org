@@ -79,6 +79,19 @@ module EpisodesHelper
       episode.podcast.feeds.joins(:youtube_config).exists?
   end
 
+  # YouTube's terms set the wording, where it is shown, and the address it
+  # gives on a mobile device (API Services Terms of Service, 9.1)
+  def youtube_upload_notice
+    mobile = request.user_agent.to_s.match?(/Mobi/i)
+    t("youtube.upload_notice_html", url: mobile ? "http://m.youtube.com/terms" : "https://www.youtube.com/t/terms")
+  end
+
+  # Whether a video uploaded for the episode goes on to YouTube, which has
+  # the user certify what they upload
+  def episode_youtube_upload_notice?(episode)
+    youtube_ui_enabled?(episode.podcast_id) && (episode.medium_video? || episode.medium_passthru?) && episode.youtube_feeds.any?
+  end
+
   # Whether the episode goes to a YouTube channel, with options of its own
   # to choose there
   def episode_youtube_card?(episode)

@@ -70,7 +70,7 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select 'select[name="feed[youtube_settings][privacy_status]"] option[value="public"][selected]'
     assert_select 'input[type="checkbox"][name="feed[youtube_settings][publish_enabled]"][checked]'
-    assert_select "#youtube-settings-card", text: /By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service/
+    assert_select "#youtube-settings-card", text: /you certify that the content you are uploading/, count: 0
     assert_select "#youtube-settings-card .badge", text: I18n.t("feeds.form_youtube_settings.publishing")
     assert_not_requested :get, "https://youtube.googleapis.com/youtube/v3/playlists", query: hash_including({})
 

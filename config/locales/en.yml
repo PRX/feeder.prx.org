@@ -968,6 +968,7 @@ en:
       title: Enclosure Override
     form:
       confirm: Discard unsaved changes?
+      youtube_upload: This episode is in a feed that publishes to YouTube, where its video is uploaded when it is released.
     form_main:
       help:
         medium: Enter the file format for this episode.
@@ -1162,7 +1163,6 @@ en:
       revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
       lookup_failed: Failed to load playlists and categories from YouTube.
       declarations_hint: Each video is declared as made for kids, containing paid promotion, or with altered or synthetic content from the content declarations of the podcast and its episodes.
-      upload_notice_html: With publishing enabled, saving uploads this feed's video episodes to YouTube as they are released. By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">https://www.youtube.com/t/terms</a>. Please be sure not to violate others' copyright or privacy rights.
       channels:
         revoked: "%{title} (needs reconnecting)"
       playlists:
@@ -1724,6 +1724,8 @@ en:
       notice: YouTube channel removed
       error: Unable to remove YouTube channel
   youtube:
+    # the wording and placement are set by the YouTube API Services Terms of Service, 9.1
+    upload_notice_html: By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="%{url}" target="_blank" rel="noopener">%{url}</a>. Please be sure not to violate others' copyright or privacy rights.
     metadata:
       problems:
         title_blank: the episode has no title

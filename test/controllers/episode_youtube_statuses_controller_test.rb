@@ -91,6 +91,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".prx-badge-outdated", text: "Outdated"
     assert_select "a[data-method=put][data-confirm][href=?]", episode_youtube_status_path(episode, feed_id: feed.id), text: "Replace on YouTube"
+    assert_select ".status-text", text: /By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service/
   end
 
   test "offers to upload a failed video again" do
