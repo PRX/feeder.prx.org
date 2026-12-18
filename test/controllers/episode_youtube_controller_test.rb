@@ -101,6 +101,95 @@ class EpisodeYoutubeControllerTest < ActionDispatch::IntegrationTest
     assert_select ".invalid-feedback", text: "Too long - use 100 characters or fewer"
   end
 
+  test "offers the episode's image as the thumbnail when youtube takes it" do
+    get episode_youtube_url(episode)
+
+    assert_select "select[name='episode[youtube_config_attributes][thumbnail_source]']" do
+      assert_select "option[selected]", text: "No custom thumbnail"
+      assert_select "option[value=episode_image][disabled]"
+      assert_select "option[value=upload]", text: "An image uploaded for YouTube"
+    end
+
+    create(:episode_image, episode: episode)
+    get episode_youtube_url(episode)
+
+    assert_select "option[value=episode_image]:not([disabled])", text: "The episode's image"
+  end
+
+  test "chooses the thumbnail" do
+    create(:episode_image, episode: episode)
+
+    save(details(thumbnail_source: "episode_image"))
+
+    assert episode.reload.youtube_config.thumbnail_episode_image?
+  end
+
+  test "takes an image uploaded for youtube" do
+    Episode.stub_any_instance(:copy_media, true) do
+      patch episode_youtube_url(episode), params: {episode: {
+        youtube_config_attributes: details(thumbnail_source: "upload"),
+        youtube_thumbnails_attributes: {"0" => {id: "", original_url: "s3://uploads/thumb.png", size: "1234", _destroy: ""}}
+      }}
+    end
+
+    assert_redirected_to episode_youtube_url(episode)
+    thumbnail = episode.reload.youtube_thumbnails.first
+    assert_equal "s3://uploads/thumb.png", thumbnail.original_url
+    assert thumbnail.status_created?
+    assert episode.youtube_config.thumbnail_upload?
+
+    get episode_youtube_url(episode)
+    assert_select "turbo-frame#episode-form-youtube-thumbnail a[data-controller=polling]"
+    assert_select "turbo-frame#episode-form-youtube-thumbnail input[name*=caption]", count: 0
+  end
+
+  test "has the image copied once it is saved" do
+    copies = 0
+
+    Episode.stub_any_instance(:copy_media, -> { copies += 1 }) do
+      save(details)
+    end
+
+    assert_equal 1, copies
+  end
+
+  test "shows the thumbnail and what it would take to delete it" do
+    thumbnail = create(:youtube_thumbnail, episode: episode)
+    episode.create_youtube_config!(thumbnail_source: "upload")
+
+    get episode_youtube_url(episode)
+    assert_select "turbo-frame#episode-form-youtube-thumbnail img[src='#{thumbnail.url}']"
+    assert_select "turbo-frame#episode-form-youtube-thumbnail", text: /1280x720/
+
+    get episode_youtube_url(episode, "episode[youtube_thumbnails_attributes][0][id]" => thumbnail.id, "episode[youtube_thumbnails_attributes][0][_destroy]" => "1")
+    assert_select "turbo-frame#episode-form-youtube-thumbnail img", count: 0
+    assert_select "turbo-frame#episode-form-youtube-thumbnail input[type=file]"
+    refute thumbnail.reload.deleted?
+
+    patch episode_youtube_url(episode), params: {episode: {youtube_thumbnails_attributes: {"0" => {id: thumbnail.id, _destroy: "true"}}}}
+    assert thumbnail.reload.deleted?
+  end
+
+  test "says why an uploaded image cannot be a thumbnail" do
+    create(:youtube_thumbnail, episode: episode, status: "invalid", width: 320)
+
+    get episode_youtube_url(episode)
+
+    assert_select "turbo-frame#episode-form-youtube-thumbnail .invalid-feedback", text: "Width must be at least 640 pixels"
+  end
+
+  test "shows a thumbnail youtube refused" do
+    config.update_column(:publish_after, 1.week.ago)
+    create(:youtube_thumbnail, episode: episode)
+    episode.create_youtube_config!(thumbnail_source: "upload")
+    create(:youtube_video, episode: episode, feed: feed, credential: credential, video_id: "vid1", status: :published,
+      thumbnail_digest: episode.youtube_config.thumbnail_digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
+
+    get episode_youtube_url(episode)
+
+    assert_select "turbo-frame#youtube-statuses .text-danger", text: "Thumbnail not set: YouTube could not use this image as a thumbnail."
+  end
+
   test "publishes the podcast when something changed" do
     publishes = 0
     episode
@@ -111,9 +200,12 @@ class EpisodeYoutubeControllerTest < ActionDispatch::IntegrationTest
 
       save(details(title: "On YouTube"))
       save(details(title: "On YouTube"))
+      assert_equal 1, publishes
+
+      save(details(title: "On YouTube", thumbnail_source: "upload"))
     end
 
-    assert_equal 1, publishes
+    assert_equal 2, publishes
   end
 
   test "does not let a read only user save" do

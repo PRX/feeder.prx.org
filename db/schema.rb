@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -684,9 +684,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000001) do
     t.boolean "made_for_kids"
     t.boolean "notify_subscribers"
     t.boolean "paid_product_placement"
+    t.string "thumbnail_source", default: "none", null: false
     t.string "title"
     t.datetime "updated_at", null: false
     t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
+  end
+
+  create_table "youtube_thumbnails", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "deleted_at"
+    t.bigint "episode_id", null: false
+    t.string "format"
+    t.string "guid"
+    t.integer "height"
+    t.string "original_url"
+    t.datetime "replaced_at"
+    t.integer "size"
+    t.integer "status"
+    t.datetime "updated_at", null: false
+    t.string "url"
+    t.integer "width"
+    t.index ["episode_id"], name: "index_youtube_thumbnails_on_episode_id"
+    t.index ["guid"], name: "index_youtube_thumbnails_on_guid", unique: true
   end
 
   create_table "youtube_videos", force: :cascade do |t|
@@ -709,6 +728,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000001) do
     t.string "source_kind", default: "original", null: false
     t.jsonb "source_segmentation"
     t.datetime "superseded_at"
+    t.string "thumbnail_digest"
+    t.text "thumbnail_error"
     t.datetime "updated_at", null: false
     t.text "upload_session_uri"
     t.datetime "uploaded_at"
@@ -745,6 +766,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000001) do
   add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
   add_foreign_key "youtube_configs", "feeds"
   add_foreign_key "youtube_episode_configs", "episodes"
+  add_foreign_key "youtube_thumbnails", "episodes"
   add_foreign_key "youtube_videos", "episodes"
   add_foreign_key "youtube_videos", "feeds", on_delete: :nullify
   add_foreign_key "youtube_videos", "youtube_credentials", column: "credential_id", on_delete: :nullify

@@ -471,6 +471,239 @@ describe Youtube::Publisher do
     end
   end
 
+  describe "thumbnails" do
+    let(:thumbnails_url) { "https://youtube.googleapis.com/upload/youtube/v3/thumbnails/set" }
+    let(:session_url) { "https://youtube.googleapis.com/upload/session-1" }
+    let(:s3) { Aws::S3::Client.new(stub_responses: true) }
+    let(:thumbnail) { create(:youtube_thumbnail, episode: episode) }
+    let(:wanted) { episode.reload.youtube_config.thumbnail_digest }
+
+    before do
+      s3.stub_responses(:get_object, body: "the image")
+      thumbnail
+      episode.create_youtube_config!(thumbnail_source: "upload")
+    end
+
+    def publish!
+      run = Youtube::Publisher.new(feed.reload)
+      ApplicationJob.stub(:s3_client, s3) { run.publish! }
+      run
+    end
+
+    def stub_thumbnail(video, content_type: "image/png")
+      start = stub_request(:post, thumbnails_url).with(query: {videoId: video.video_id})
+        .to_return(status: 200, headers: {"X-Goog-Upload-Status" => "active", "X-Goog-Upload-URL" => session_url})
+      stub_request(:post, session_url).with(body: "the image", headers: {"Content-Type" => content_type})
+        .to_return(status: 200, body: {items: [{}]}.to_json, headers: json.merge("X-Goog-Upload-Status" => "final"))
+      start
+    end
+
+    def stub_refusal(video, status, reason)
+      body = {error: {message: "Refused", errors: [{reason: reason}]}}
+      stub_request(:post, thumbnails_url).with(query: {videoId: video.video_id}).to_return(status: status, body: body.to_json, headers: json)
+    end
+
+    it "sets the episode's thumbnail on its video, once" do
+      video = create_video
+      set = stub_thumbnail(video)
+
+      run = publish!
+
+      assert_requested set
+      assert_requested :post, session_url
+      assert_equal wanted, video.reload.thumbnail_digest
+      assert_nil video.thumbnail_error
+      assert_empty unfinished(run)
+      assert_equal [{bucket: ENV["FEEDER_STORAGE_BUCKET"], key: thumbnail.path}], s3.api_requests.map { |req| req[:params] }
+
+      publish!
+      assert_requested set, times: 1
+    end
+
+    it "sets the thumbnail on a video uploaded ahead of its release" do
+      episode.update_column(:published_at, 1.day.from_now)
+      video = create_video(status: "ready", privacy_status: "private")
+      set = stub_thumbnail(video)
+
+      publish!
+
+      assert_requested set
+      assert_not_requested :put, videos_url, query: hash_including({})
+      assert_equal :ready, status(video)
+    end
+
+    it "sets the thumbnail as a video goes live" do
+      video = create_video(status: "ready", privacy_status: "private")
+      set = stub_thumbnail(video)
+      stub_list(resource(video))
+      stub_update(part: "status")
+
+      publish!
+
+      assert_requested set
+      assert_equal wanted, video.reload.thumbnail_digest
+      assert_equal :published, status(video)
+    end
+
+    it "sets a thumbnail that replaces the last" do
+      video = create_video(thumbnail_digest: wanted)
+      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png", format: "jpeg")
+      set = stub_thumbnail(video, content_type: "image/jpeg")
+
+      publish!
+
+      assert_requested set
+      refute_equal wanted, video.reload.thumbnail_digest
+    end
+
+    it "sets the episode's own image when that is chosen" do
+      image = create(:episode_image, episode: episode, format: "jpeg")
+      episode.youtube_config.update!(thumbnail_source: "episode_image")
+      video = create_video
+      set = stub_thumbnail(video, content_type: "image/jpeg")
+
+      publish!
+
+      assert_requested set
+      assert_equal Digest::SHA256.hexdigest(image.url), video.reload.thumbnail_digest
+    end
+
+    it "sets nothing until there is an image to set" do
+      thumbnail.update!(status: "processing")
+      video = create_video
+
+      run = publish!
+
+      assert_not_requested :post, thumbnails_url, query: hash_including({})
+      assert_empty unfinished(run)
+      assert_nil video.reload.thumbnail_digest
+    end
+
+    it "leaves the thumbnail on youtube when none is wanted any more" do
+      video = create_video(thumbnail_digest: wanted)
+      episode.youtube_config.update!(thumbnail_source: "none")
+
+      run = publish!
+
+      assert_not_requested :post, thumbnails_url, query: hash_including({})
+      assert_empty unfinished(run)
+      assert video.reload.thumbnail_digest.present?
+    end
+
+    it "records an image youtube refuses, and still makes the video live" do
+      video = create_video(status: "ready", privacy_status: "private")
+      refused = stub_refusal(video, 403, "forbidden")
+      stub_list(resource(video))
+      stub_update(part: "status")
+
+      run = publish!
+
+      assert_equal :published, status(video)
+      assert_equal wanted, video.reload.thumbnail_digest
+      assert_match(/verified with YouTube/, video.thumbnail_error)
+      assert_nil video.last_error
+      refute video.waiting?
+      assert_empty unfinished(run)
+
+      publish!
+      assert_requested refused, times: 1
+    end
+
+    it "tries an image youtube refused again once it is changed" do
+      video = create_video(thumbnail_digest: wanted, thumbnail_error: "YouTube could not use this image as a thumbnail.")
+      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
+      set = stub_thumbnail(video)
+
+      publish!
+
+      assert_requested set
+      assert_nil video.reload.thumbnail_error
+    end
+
+    it "does not hold a video back for a thumbnail youtube cannot take just now" do
+      video = create_video(status: "ready", privacy_status: "private")
+      failed = stub_refusal(video, 500, "backendError")
+      stub_list(resource(video))
+      stub_update(part: "status")
+
+      run = publish!
+
+      assert_requested failed
+      assert_equal :published, status(video)
+      assert_nil video.reload.thumbnail_digest
+      assert_nil video.thumbnail_error
+      assert_equal [episode], unfinished(run)
+    end
+
+    it "tries a thumbnail again later, waiting longer each time" do
+      video = create_video
+      limited = stub_refusal(video, 429, "uploadRateLimitExceeded")
+
+      run = publish!
+
+      assert video.reload.waiting?
+      assert_match(/uploadRateLimitExceeded/, video.last_error)
+      assert_equal [episode], unfinished(run)
+
+      publish!
+      assert_requested limited, times: 1
+
+      video.update!(retry_after: 1.minute.ago)
+      publish!
+      assert_requested limited, times: 2
+      assert_equal 2, video.reload.error_count
+    end
+
+    it "records an image that is gone from storage" do
+      s3.stub_responses(:get_object, "NoSuchKey")
+      video = create_video
+
+      run = publish!
+
+      assert_equal "The image file could not be found.", video.reload.thumbnail_error
+      assert_equal wanted, video.thumbnail_digest
+      assert_empty unfinished(run)
+      assert_not_requested :post, thumbnails_url, query: hash_including({})
+    end
+
+    it "tries again later when the image cannot be read, and carries on" do
+      s3.stub_responses(:get_object, "ServiceUnavailable")
+      other = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      video = create_video
+      fine = create_video(other, status: "ready")
+
+      run = publish!
+
+      assert video.reload.waiting?
+      assert_nil video.thumbnail_digest
+      assert_equal [episode], unfinished(run)
+      assert_equal :published, status(fine)
+    end
+
+    it "waits for the quota before setting a thumbnail" do
+      video = create_video
+
+      with_cache do
+        Youtube::Quota.exhaust!(:queries)
+
+        run = publish!
+
+        assert_not_requested :post, thumbnails_url, query: hash_including({})
+        assert_equal Youtube::Quota.exhausted_until(:queries).to_i, video.reload.retry_after.to_i
+        assert_equal [episode], unfinished(run)
+      end
+    end
+
+    it "records a video that is gone when its thumbnail is set" do
+      video = create_video
+      stub_refusal(video, 404, "videoNotFound")
+
+      publish!
+
+      assert_equal :missing, status(video)
+    end
+  end
+
   describe "episodes that leave the feed" do
     let(:video) { create_video }
 

@@ -377,6 +377,14 @@ en:
               blank: must be chosen before publishing
             on_unpublish:
               blank: must be chosen before publishing
+        youtube/thumbnail:
+          attributes:
+            format:
+              inclusion: must be a jpeg or png
+            width:
+              greater_than_or_equal_to: must be at least %{count} pixels
+            size:
+              less_than_or_equal_to: must be under 50 megabytes
         youtube/episode_config:
           attributes:
             title:
@@ -417,6 +425,7 @@ en:
       youtube/episode_config:
         title: YouTube Title
         description: YouTube Description
+        thumbnail_source: Thumbnail
         made_for_kids: Made for kids
         contains_synthetic_media: Altered or synthetic content
         paid_product_placement: Paid promotion
@@ -853,6 +862,7 @@ en:
       to_the_end: end
       details_problem: "Not updated on YouTube: %{problem}."
       fix_details: Write a title and description for YouTube
+      thumbnail_error: "Thumbnail not set: %{error}"
       failed_reason: YouTube could not process the video (%{reason}).
       rejected_reason: YouTube rejected the video (%{reason}).
       hints:
@@ -1037,6 +1047,13 @@ en:
       help:
         title: The video's title on YouTube, up to 100 characters without &lt; or &gt;. It starts as the episode's title, and follows it until you change it here.
         description: The video's description on YouTube, as plain text up to 5,000 characters without &lt; or &gt;. It starts as the episode's description, and follows it until you change it here.
+    form_thumbnail:
+      sources:
+        none: No custom thumbnail
+        episode_image: The episode's image
+        upload: An image uploaded for YouTube
+      help:
+        thumbnail_source: The image shown for this video on YouTube. Without one, YouTube uses a frame of the video. The episode's image can be used when it is a JPEG or PNG. Going back to no custom thumbnail leaves the last one in place on YouTube.
     form_declarations:
       options:
         feed: Use the feed's setting
@@ -1313,6 +1330,7 @@ en:
       processing: There was a problem processing your image
     help:
       episode_image: Provide an image for your episode, if desired. Image dimensions must be square.
+      youtube_thumbnail: Upload a JPEG or PNG at least 640 pixels wide. YouTube recommends an aspect ratio of 16:9.
       feed_image: Optionally provide an alternate image to use for smaller display purposes.
       itunes_image: This image will be used as the cover image for this series. Image dimensions must be square.
     label:
@@ -1331,6 +1349,7 @@ en:
       still_processing: *still_processing
     title:
       episode_image: Cover Image
+      youtube_thumbnail: YouTube Thumbnail
       feed_image: Thumbnail Image
       itunes_image: Cover Image
   imports:
@@ -1721,6 +1740,12 @@ en:
         title_too_long: the title is longer than YouTube's 100 characters
         description_too_long: the description is longer than YouTube's 5,000 characters
         forbidden_characters: "the title or description has a < or >, which YouTube does not accept"
+    thumbnails:
+      errors:
+        forbidden: YouTube would not set a thumbnail on this channel. Custom thumbnails may need the channel to be verified with YouTube.
+        invalid_image: YouTube could not use this image as a thumbnail.
+        missing: The image file could not be found.
+        too_large: This image is too large to be a YouTube thumbnail.
     videos:
       errors:
         revoked: The YouTube channel needs reconnecting.

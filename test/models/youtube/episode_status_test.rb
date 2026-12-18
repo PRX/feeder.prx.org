@@ -245,6 +245,19 @@ describe Youtube::EpisodeStatus do
       refute status.details_fixable?
     end
 
+    it "says why a thumbnail was not set, until it is changed" do
+      create(:youtube_thumbnail, episode: episode)
+      episode.create_youtube_config!(thumbnail_source: "upload")
+      video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
+      assert_nil status.thumbnail_error
+
+      video.update!(thumbnail_digest: episode.youtube_config.thumbnail_digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
+      assert_equal "YouTube could not use this image as a thumbnail.", status.thumbnail_error
+
+      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
+      assert_nil status.thumbnail_error
+    end
+
     it "can be fixed by details written for youtube when they stopped the upload" do
       video = create_video(failure_reason: "invalidMetadata", last_error: "The title is too long")
       assert status.details_fixable?

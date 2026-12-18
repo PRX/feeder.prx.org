@@ -3,7 +3,8 @@
 module Youtube
   # Brings a feed's videos on YouTube in line with its episodes: queues
   # uploads, makes a video visible when its episode is released, keeps its
-  # details current, and makes it private when its episode leaves the feed.
+  # details and thumbnail current, and makes it private when its episode
+  # leaves the feed.
   #
   # Nothing here waits on YouTube. What goes wrong with a video is recorded
   # on its row, and the rest carry on, so a run never fails for one of them.
@@ -14,6 +15,13 @@ module Youtube
     CLEARED = {last_error: nil, error_count: 0, retry_after: nil}.freeze
     # A video in one of these is no longer up, so there is nothing to hide
     GONE = %w[deleted failed rejected].freeze
+    # Why YouTube won't take an image, which trying again doesn't change
+    THUMBNAIL_REFUSALS = {
+      "forbidden" => :forbidden,
+      "invalidImage" => :invalid_image,
+      "mediaBodyRequired" => :invalid_image,
+      "uploadTooLarge" => :too_large
+    }.freeze
 
     attr_reader :feed, :binding, :config, :credential
 
@@ -113,7 +121,7 @@ module Youtube
 
       candidates = upload_candidates
       feeder_episodes = (videos.map(&:episode) + candidates).uniq
-      ActiveRecord::Associations::Preloader.new(records: feeder_episodes, associations: :youtube_config).call
+      ActiveRecord::Associations::Preloader.new(records: feeder_episodes, associations: %i[youtube_config ready_image ready_youtube_thumbnail]).call
       ids = feeder_episodes.map(&:id)
       statuses = Youtube::EpisodeDeliveryStatus.latest(ids, channel_id: channel_id).index_by(&:episode_id)
       logs = Youtube::SyncLog.episodes.where(feeder_id: ids, external_show_id: channel_id).index_by(&:feeder_id)
@@ -253,6 +261,7 @@ module Youtube
     # Each call is one the episode lists as work, so a run does what the
     # pipeline came back for
     def sync(episode)
+      set_thumbnail(episode) if episode.sync_work.include?(:thumbnail)
       go_live(episode) if episode.sync_work.include?(:go_live)
 
       work = episode.sync_work
@@ -261,6 +270,34 @@ module Youtube
 
       add_to_playlist(episode) if work.include?(:playlist)
       archive(episode) if work.include?(:archive)
+    end
+
+    # A thumbnail never holds a video back. An image that YouTube refuses is
+    # left alone until it changes, and any other failure is tried again later.
+    def set_thumbnail(episode)
+      video = episode.video
+      return if wait_for_quota?(video)
+
+      image = episode.thumbnail
+      api.set_thumbnail(video.video_id, read_image(image), content_type: "image/#{image.format}")
+      video.update!(thumbnail_digest: episode.thumbnail_digest, thumbnail_error: nil)
+    rescue Aws::S3::Errors::NotFound, Aws::S3::Errors::NoSuchKey
+      refuse_thumbnail(episode, :missing)
+    rescue Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError => error
+      episode.video.retry_later!(error.message)
+    rescue Youtube::ApiError => error
+      refusal = THUMBNAIL_REFUSALS[error.reason]
+      refusal ? refuse_thumbnail(episode, refusal) : record_error(episode, episode.video, error)
+    end
+
+    def refuse_thumbnail(episode, refusal)
+      message = I18n.t(refusal, scope: "youtube.thumbnails.errors")
+      episode.video.update!(thumbnail_digest: episode.thumbnail_digest, thumbnail_error: message)
+    end
+
+    # The image's file, as it was copied to storage
+    def read_image(image)
+      ApplicationJob.s3_client.get_object(bucket: ENV["FEEDER_STORAGE_BUCKET"], key: image.path).body.read
     end
 
     # The feed's privacy choice applies when a video goes live, and not to

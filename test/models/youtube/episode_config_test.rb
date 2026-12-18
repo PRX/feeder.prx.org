@@ -86,6 +86,65 @@ describe Youtube::EpisodeConfig do
     end
   end
 
+  describe "the thumbnail" do
+    it "is left to youtube unless one is chosen" do
+      create(:youtube_thumbnail, episode: episode)
+      create(:episode_image, episode: episode)
+
+      assert config.thumbnail_none?
+      assert_nil config.thumbnail
+      assert_nil config.thumbnail_digest
+    end
+
+    it "is the episode's image when that is chosen" do
+      image = create(:episode_image, episode: episode)
+      config.thumbnail_source = "episode_image"
+
+      assert_equal image, config.thumbnail
+      assert_equal Digest::SHA256.hexdigest(image.url), config.thumbnail_digest
+    end
+
+    it "is the image uploaded for youtube when that is chosen" do
+      create(:episode_image, episode: episode)
+      thumbnail = create(:youtube_thumbnail, episode: episode)
+      config.thumbnail_source = "upload"
+
+      assert_equal thumbnail, config.thumbnail
+    end
+
+    it "waits for the image to be processed" do
+      thumbnail = create(:youtube_thumbnail, episode: episode, status: "processing")
+      config.thumbnail_source = "upload"
+      assert_nil config.thumbnail
+
+      thumbnail.update!(status: "complete")
+      assert_equal thumbnail, Youtube::EpisodeConfig.new(episode: episode.reload, thumbnail_source: "upload").thumbnail
+    end
+
+    it "is not an image youtube does not take" do
+      create(:episode_image, episode: episode, format: "gif")
+      config.thumbnail_source = "episode_image"
+
+      assert_nil config.thumbnail
+    end
+
+    it "changes digest with the image" do
+      create(:youtube_thumbnail, episode: episode)
+      config.thumbnail_source = "upload"
+      digest = config.thumbnail_digest
+
+      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
+
+      refute_equal digest, Youtube::EpisodeConfig.new(episode: episode.reload, thumbnail_source: "upload").thumbnail_digest
+    end
+
+    it "only has the sources there are" do
+      config.thumbnail_source = "a-frame"
+
+      refute config.valid?
+    end
+  end
+
   it "leaves each declaration to the feed until it is made" do
     config.update!(made_for_kids: false, paid_product_placement: true)
 

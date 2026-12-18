@@ -35,6 +35,10 @@
         <p class="status-text mt-2"><%= link_to t(".fix_details"), episode_youtube_path(episode) %></p>
       <% end %>
 
+      <% if status.thumbnail_error %>
+        <p class="status-text mt-2 text-danger"><%= t(".thumbnail_error", error: status.thumbnail_error) %></p>
+      <% end %>
+
       <% if status.replaceable? && policy(episode).update? %>
         <% action = (status.status == :outdated) ? "replace" : "retry" %>
         <p class="status-text mt-2">

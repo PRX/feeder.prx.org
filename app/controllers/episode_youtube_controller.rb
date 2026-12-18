@@ -4,6 +4,9 @@ class EpisodeYoutubeController < ApplicationController
   # GET /episodes/1/youtube
   def show
     authorize @episode, :show?
+
+    # a thumbnail marked to be deleted shows as that, until it is saved
+    @episode.assign_attributes(episode_params)
   end
 
   # PATCH/PUT /episodes/1/youtube
@@ -12,6 +15,7 @@ class EpisodeYoutubeController < ApplicationController
     @episode.assign_attributes(episode_params)
 
     if @episode.save
+      @episode.copy_media
       # the pipeline brings the episode's videos in line with what changed
       @podcast.publish! if @episode.youtube_config&.saved_details?
       redirect_to episode_youtube_path(@episode), notice: t(".notice")
@@ -33,7 +37,8 @@ class EpisodeYoutubeController < ApplicationController
 
   def episode_params
     params.fetch(:episode, {}).permit(
-      youtube_config_attributes: [:title, :description, *Youtube::EpisodeConfig::DECLARATIONS]
+      youtube_config_attributes: [:title, :description, :thumbnail_source, *Youtube::EpisodeConfig::DECLARATIONS],
+      youtube_thumbnails_attributes: %i[id original_url size _destroy _retry]
     )
   end
 end

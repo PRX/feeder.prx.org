@@ -76,6 +76,7 @@ module EpisodeMedia
   def copy_media(force = false)
     contents.each { |c| c.copy_media(force) }
     images.each { |i| i.copy_media(force) }
+    youtube_thumbnails.each { |t| t.copy_media(force) }
     transcript&.copy_media(force)
     uncut&.copy_media(force)
     external_media_resource&.copy_media(force)

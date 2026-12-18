@@ -453,6 +453,45 @@ describe Youtube::Episode do
       assert episode.delivered?
     end
 
+    it "has a thumbnail to set once the episode's is processed" do
+      video = create_video
+      thumbnail = create(:youtube_thumbnail, episode: feeder_episode, status: "processing")
+      feeder_episode.create_youtube_config!(thumbnail_source: "upload")
+      assert_empty episode.work
+
+      thumbnail.update!(status: "complete")
+      assert_equal [:thumbnail], Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).work
+
+      video.update!(thumbnail_digest: feeder_episode.youtube_config.thumbnail_digest)
+      assert_empty Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).work
+    end
+
+    it "has a thumbnail to set ahead of going live" do
+      create(:youtube_thumbnail, episode: feeder_episode)
+      feeder_episode.create_youtube_config!(thumbnail_source: "upload")
+      create_video(status: :ready)
+
+      assert_equal %i[thumbnail go_live], episode.work
+    end
+
+    it "has a thumbnail to set on a video uploaded ahead of its release" do
+      feeder_episode.update!(published_at: 1.day.from_now)
+      create(:youtube_thumbnail, episode: feeder_episode)
+      feeder_episode.create_youtube_config!(thumbnail_source: "upload")
+      create_video(status: :ready)
+
+      assert_equal [:thumbnail], episode.work
+    end
+
+    it "has no thumbnail to set on a video that left the feed" do
+      create(:youtube_thumbnail, episode: feeder_episode)
+      feeder_episode.create_youtube_config!(thumbnail_source: "upload")
+      create_video
+      feeder_episode.update!(published_at: nil)
+
+      assert_equal [:archive], episode.work
+    end
+
     it "has details to send when the episode's have changed" do
       create_video(metadata_digest: "an-older-digest")
       assert_equal [:details], episode.work

@@ -203,6 +203,21 @@ module Youtube
       @metadata ||= Youtube::Metadata.new(feeder_episode, feed)
     end
 
+    # The image the episode's videos are to show, when it has one
+    def thumbnail
+      feeder_episode.youtube_config&.thumbnail
+    end
+
+    def thumbnail_digest
+      feeder_episode.youtube_config&.thumbnail_digest
+    end
+
+    # An image the video was not given yet, and that YouTube did not refuse
+    def thumbnail_changed?
+      digest = thumbnail_digest
+      digest.present? && digest != video.thumbnail_digest
+    end
+
     # Details that YouTube would refuse stay as they are on YouTube
     def details_changed?
       metadata.digest != video.metadata_digest && metadata.problems.empty?
@@ -252,6 +267,7 @@ module Youtube
 
       if live?
         work = []
+        work << :thumbnail if thumbnail_changed?
         work << :go_live unless published?
         work << :details if published? && details_changed?
         work << :playlist if binding.playlist_id.present? && video.playlist_item_id.blank?
@@ -260,7 +276,11 @@ module Youtube
         []
       elsif privacy_status == "private"
         # nothing to hide, and a video uploaded ahead waits for its release
-        (ready? && scheduled?) ? [] : [:archive]
+        if ready? && scheduled?
+          thumbnail_changed? ? [:thumbnail] : []
+        else
+          [:archive]
+        end
       elsif config.on_unpublish_make_private?
         [:archive]
       else

@@ -156,6 +156,34 @@ describe Youtube::Api do
     end
   end
 
+  describe "#set_thumbnail" do
+    let(:thumbnails_url) { "https://youtube.googleapis.com/upload/youtube/v3/thumbnails/set" }
+    let(:session_url) { "https://youtube.googleapis.com/upload/session-1" }
+
+    it "uploads the image for the video" do
+      start = stub_request(:post, thumbnails_url)
+        .with(query: {videoId: "vid1"}, headers: {"Authorization" => "Bearer access-1", "X-Goog-Upload-Header-Content-Type" => "image/png"})
+        .to_return(status: 200, headers: {"X-Goog-Upload-Status" => "active", "X-Goog-Upload-URL" => session_url})
+      upload = stub_request(:post, session_url).with(body: "the image", headers: {"Content-Type" => "image/png"})
+        .to_return(status: 200, body: {items: [{}]}.to_json, headers: json.merge("X-Goog-Upload-Status" => "final"))
+
+      api.set_thumbnail("vid1", "the image", content_type: "image/png")
+
+      assert_requested start
+      assert_requested upload
+    end
+
+    it "raises youtube's reason when the image is refused" do
+      body = {error: {code: 403, message: "The thumbnail can't be set for the specified video.", errors: [{reason: "forbidden"}]}}
+      stub_request(:post, thumbnails_url).with(query: {videoId: "vid1"}).to_return(status: 403, body: body.to_json, headers: json)
+
+      err = assert_raises(Youtube::ApiError) { api.set_thumbnail("vid1", "the image", content_type: "image/png") }
+
+      assert_equal "forbidden", err.reason
+      assert_equal 403, err.status
+    end
+  end
+
   describe "playlist items" do
     let(:items_url) { "https://youtube.googleapis.com/youtube/v3/playlistItems" }
 

@@ -101,6 +101,13 @@ module Youtube
       details_problem.present? || video&.failure_reason == "invalidMetadata"
     end
 
+    # Why YouTube would not take the episode's thumbnail, until it changes
+    def thumbnail_error
+      return if video&.thumbnail_error.blank?
+
+      video.thumbnail_error if video.thumbnail_digest == youtube_episode.thumbnail_digest
+    end
+
     # YouTube isn't told where the breaks are, so they are placed by hand
     def ad_breaks
       url ? video.ad_breaks : []

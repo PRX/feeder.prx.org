@@ -75,6 +75,10 @@ module EpisodesHelper
     [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episode_youtube.form_declarations.options.#{key}"), value] }
   end
 
+  def episode_youtube_thumbnail_options
+    Youtube::EpisodeConfig.thumbnail_sources.keys.map { |source| [t("episode_youtube.form_thumbnail.sources.#{source}"), source] }
+  end
+
   # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file
   def episode_youtube_section(section)
     start, stop = section

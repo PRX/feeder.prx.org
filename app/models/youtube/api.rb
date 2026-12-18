@@ -71,6 +71,11 @@ module Youtube
       JSON.parse(request { service.update_video(parts.join(","), resource.to_json, options: options) })
     end
 
+    # Sets the image a video shows, in place of a frame YouTube picked
+    def set_thumbnail(video_id, image, content_type:)
+      request { service.set_thumbnail(video_id, upload_source: StringIO.new(image), content_type: content_type) }
+    end
+
     def add_to_playlist(playlist_id, video_id)
       resource_id = Google::Apis::YoutubeV3::ResourceId.new(kind: "youtube#video", video_id: video_id)
       snippet = Google::Apis::YoutubeV3::PlaylistItemSnippet.new(playlist_id: playlist_id, resource_id: resource_id)
