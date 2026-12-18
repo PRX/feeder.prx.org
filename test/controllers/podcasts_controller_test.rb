@@ -66,6 +66,18 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "has its content declarations on a card with explicit" do
+    get edit_podcast_url(podcast)
+
+    assert_select ".card", text: /Content Declarations/ do
+      assert_select "select", count: 4
+      assert_select "select[name='podcast[explicit]']"
+      assert_select "select[name='podcast[ai_content]'] option[selected]", text: "Not declared"
+      assert_select "label", text: "Made for Kids"
+      assert_select "label", text: "Paid Promotion"
+    end
+  end
+
   test "declares ai-generated content, until it is cleared again" do
     get edit_podcast_url(podcast)
     assert_select "select[name='podcast[ai_content]'] option[selected][value='']", text: "Not declared"
