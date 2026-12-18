@@ -425,11 +425,10 @@ en:
       youtube/episode_config:
         title: YouTube Title
         description: YouTube Description
-        thumbnail_source: Thumbnail
-        made_for_kids: Made for kids
-        contains_synthetic_media: Altered or synthetic content
-        paid_product_placement: Paid promotion
-        notify_subscribers: Notify channel subscribers
+        thumbnail_source: YouTube Thumbnail
+        made_for_kids: "YouTube: made for kids"
+        contains_synthetic_media: "YouTube: altered or synthetic content"
+        paid_product_placement: "YouTube: paid promotion"
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -914,6 +913,31 @@ en:
       title: "%{title} - Edit"
     new:
       title: "%{title} - New Episode"
+    form_youtube_declarations:
+      title: Content Declarations
+      options:
+        feed: Use the feed's setting
+        feed_yes: Use the feed's setting (Yes)
+        feed_no: Use the feed's setting (No)
+        "yes": "Yes"
+        "no": "No"
+      help:
+        made_for_kids: Declare this episode's video on YouTube as made for kids. YouTube requires this to be set for every video.
+        contains_synthetic_media: Disclose on YouTube that this episode's video contains realistic altered or synthetic content.
+        paid_product_placement: Declare on YouTube that this episode's video contains paid promotion, such as product placement, sponsorships or endorsements.
+    form_youtube_details:
+      title: YouTube Title and Description
+      hint: YouTube is given the episode's title, and its description as plain text. Change either one here to give the video its own. Left as it is, it goes on following the episode.
+      help:
+        title: The video's title on YouTube, up to 100 characters without &lt; or &gt;.
+        description: The video's description on YouTube, as plain text up to 5,000 characters without &lt; or &gt;.
+    form_youtube_thumbnail:
+      sources:
+        none: No custom thumbnail
+        episode_image: The episode's image
+        upload: An image uploaded for YouTube
+      help:
+        thumbnail_source: The image shown for this episode's video on YouTube. Without one, YouTube uses a frame of the video. The episode's image can be used when it is a JPEG or PNG. Going back to no custom thumbnail leaves the last one in place on YouTube.
     missing_drafts:
       message: The more drafts you add, the better we can support your podcast. Please add <a href="%{href}">all of your known upcoming episodes</a> to the Production Calendar.
       okay: Okay
@@ -924,7 +948,6 @@ en:
       player: Embeddable Player
       segmenter: Audio Segmenter
       transcript: Transcript
-      youtube: YouTube
     update:
       error: Unable to save
       media_not_ready: Audio not ready
@@ -1040,39 +1063,6 @@ en:
       <<: *player_form
     show:
       title: Embeddable Player
-  episode_youtube:
-    form:
-      confirm: Discard unsaved changes?
-    form_details:
-      help:
-        title: The video's title on YouTube, up to 100 characters without &lt; or &gt;. It starts as the episode's title, and follows it until you change it here.
-        description: The video's description on YouTube, as plain text up to 5,000 characters without &lt; or &gt;. It starts as the episode's description, and follows it until you change it here.
-    form_thumbnail:
-      sources:
-        none: No custom thumbnail
-        episode_image: The episode's image
-        upload: An image uploaded for YouTube
-      help:
-        thumbnail_source: The image shown for this video on YouTube. Without one, YouTube uses a frame of the video. The episode's image can be used when it is a JPEG or PNG. Going back to no custom thumbnail leaves the last one in place on YouTube.
-    form_declarations:
-      options:
-        feed: Use the feed's setting
-        feed_yes: Use the feed's setting (Yes)
-        feed_no: Use the feed's setting (No)
-        "yes": "Yes"
-        "no": "No"
-      help:
-        made_for_kids: Declare this video as made for kids. YouTube requires this to be set for every video.
-        contains_synthetic_media: Disclose that this video contains realistic altered or synthetic content.
-        paid_product_placement: Declare that this video contains paid promotion, such as product placement, sponsorships or endorsements.
-        notify_subscribers: Let YouTube notify the channel's subscribers when this video is uploaded. Changing it afterwards has no effect.
-    form_status:
-      <<: *form_status
-      title: YouTube
-    show:
-      title: "%{title} - YouTube"
-    update:
-      notice: YouTube details updated
       error: Unable to save
   episode_transcripts:
     transcript_labels: &transcript_labels
@@ -1171,7 +1161,7 @@ en:
       no_channels_html: No YouTube channels are connected to this podcast's account. Connect one on the <a href="%{href}">Integrations</a> tab.
       revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
       lookup_failed: Failed to load playlists and categories from YouTube.
-      defaults_hint: These apply to each video unless changed on its episode's YouTube tab.
+      defaults_hint: Made for kids, altered content and paid promotion apply to each video unless changed on its episode.
       upload_notice_html: With publishing enabled, saving uploads this feed's video episodes to YouTube as they are released. By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">https://www.youtube.com/t/terms</a>. Please be sure not to violate others' copyright or privacy rights.
       channels:
         revoked: "%{title} (needs reconnecting)"
@@ -1197,7 +1187,7 @@ en:
         made_for_kids: Declare this feed's videos as made for kids, unless an episode says otherwise. YouTube requires this to be set for every video.
         contains_synthetic_media: Disclose that these videos contain realistic altered or synthetic content, unless an episode says otherwise.
         paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements, unless an episode says otherwise.
-        notify_subscribers: Let YouTube notify the channel's subscribers about each new video, unless an episode says otherwise.
+        notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
         publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
       title: Audio Format

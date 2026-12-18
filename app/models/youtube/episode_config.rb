@@ -6,7 +6,11 @@ module Youtube
   # on every channel the episode is published to.
   class EpisodeConfig < ApplicationRecord
     # Declared for each video. Left nil, the feed's default stands.
-    DECLARATIONS = %i[made_for_kids contains_synthetic_media paid_product_placement notify_subscribers].freeze
+    DECLARATIONS = %i[made_for_kids contains_synthetic_media paid_product_placement].freeze
+
+    # What a form showed for the title and description when the episode had
+    # none of its own for YouTube
+    attr_accessor :offered_title, :offered_description
 
     belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_config
 
@@ -17,17 +21,12 @@ module Youtube
     normalizes :title, with: ->(title) { title.squish.presence }
     normalizes :description, with: ->(description) { description.gsub("\r\n", "\n").strip.presence }
 
-    before_save :follow_episode
+    before_validation :follow_episode
 
     validates :episode_id, uniqueness: true
     validates :title, length: {maximum: Youtube::Metadata::MAX_TITLE_CHARS}
     validates :title, :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
     validate :description_must_fit
-
-    # Whether the last save changed what a video is given
-    def saved_details?
-      saved_changes.keys.intersect?(%w[title description thumbnail_source] + DECLARATIONS.map(&:to_s))
-    end
 
     # The image the episode's videos are to show, once it is processed and
     # only if it is one YouTube takes
@@ -59,10 +58,11 @@ module Youtube
 
     private
 
-    # Details saved as they were offered go on following the episode
+    # Details saved as they were offered go on following the episode, even
+    # where the same save changes the episode's own
     def follow_episode
-      self.title = nil if title == default_title
-      self.description = nil if description == default_description
+      self.title = nil if [default_title, offered_title.to_s.squish].include?(title)
+      self.description = nil if [default_description, offered_description.to_s.gsub("\r\n", "\n").strip].include?(description)
     end
 
     # The description takes its footer from the feed the video is published from

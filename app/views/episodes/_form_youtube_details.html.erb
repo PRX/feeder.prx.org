@@ -1,0 +1,41 @@
+<% config = episode_youtube_config(episode) %>
+<% refused = config.errors.include?(:title) || config.errors.include?(:description) || episode_youtube_statuses(episode).any?(&:details_fixable?) %>
+<% expanded = config.title.present? || config.description.present? || refused %>
+
+<div class="col-12 mb-4" id="youtube-details">
+  <div class="card collapsible_card shadow border-0 mb-0">
+    <div class="card-header card-header-light">
+      <a data-bs-toggle="collapse" href="#youtube-details-card" role="button"
+        aria-expanded="<%= expanded %>" aria-controls="youtube-details-card" class="<%= "collapsed" unless expanded %>">
+        <h2 class="card-title h5 mb-0"><%= t(".title") %></h2>
+        <span class="material-icons expanded_icon">expand_less</span>
+        <span class="material-icons collapsed_icon">expand_more</span>
+      </a>
+    </div>
+
+    <div id="youtube-details-card" class="collapse <%= "show" if expanded %>">
+      <div class="card-body">
+        <p class="small text-muted"><%= t(".hint") %></p>
+
+        <%= form.fields_for :youtube_config, config, include_id: false do |fields| %>
+          <%# an untouched field shows the episode's own, which is not a change %>
+          <div class="form-floating input-group mb-4">
+            <%= fields.text_field :title, value: config.title.presence || config.default_title, data: {value_was: config.title_was.presence || config.default_title} %>
+            <%= fields.label :title %>
+            <%= field_help_text t(".help.title") %>
+          </div>
+
+          <div class="form-floating input-group">
+            <%= fields.text_area :description, value: config.description.presence || config.default_description, class: "form-control form-control-autosize", data: {value_was: config.description_was.presence || config.default_description} %>
+            <%= fields.label :description %>
+            <%= field_help_text t(".help.description") %>
+          </div>
+
+          <%# sent back, so what was only shown is not taken for something written %>
+          <%= fields.hidden_field :offered_title, value: config.default_title if config.title.blank? %>
+          <%= fields.hidden_field :offered_description, value: config.default_description if config.description.blank? %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

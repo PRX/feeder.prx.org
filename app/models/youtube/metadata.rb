@@ -52,6 +52,11 @@ module Youtube
       end
     end
 
+    # Whether YouTube tells the channel's subscribers of an upload is the feed's to say
+    def notify_subscribers
+      config.notify_subscribers
+    end
+
     # The episode's categories, or else the podcast's, as many as YouTube's
     # limit allows. Its count adds a separator between tags, and quotes around
     # any tag with a space.

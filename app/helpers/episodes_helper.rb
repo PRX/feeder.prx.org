@@ -63,8 +63,14 @@ module EpisodesHelper
   end
 
   # Whether the episode has details of its own to give YouTube
-  def episode_youtube_tab?(episode)
-    youtube_ui_enabled?(episode.podcast_id) && episode.youtube_candidate? && episode.podcast.feeds.joins(:youtube_config).exists?
+  def episode_youtube_settings?(episode)
+    episode.persisted? && youtube_ui_enabled?(episode.podcast_id) && episode.youtube_candidate? &&
+      episode.podcast.feeds.joins(:youtube_config).exists?
+  end
+
+  # Those details, there to fill in when the episode has none yet
+  def episode_youtube_config(episode)
+    episode.youtube_config || episode.build_youtube_config
   end
 
   # The feed's setting is named when the episode's YouTube feeds agree on it
@@ -72,11 +78,11 @@ module EpisodesHelper
     defaults = episode.youtube_feeds.map { |feed| feed.youtube_config.public_send(option) }.uniq
     default = {[true] => "feed_yes", [false] => "feed_no"}.fetch(defaults, "feed")
 
-    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episode_youtube.form_declarations.options.#{key}"), value] }
+    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episodes.form_youtube_declarations.options.#{key}"), value] }
   end
 
   def episode_youtube_thumbnail_options
-    Youtube::EpisodeConfig.thumbnail_sources.keys.map { |source| [t("episode_youtube.form_thumbnail.sources.#{source}"), source] }
+    Youtube::EpisodeConfig.thumbnail_sources.keys.map { |source| [t("episodes.form_youtube_thumbnail.sources.#{source}"), source] }
   end
 
   # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file

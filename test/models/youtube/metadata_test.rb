@@ -100,12 +100,11 @@ describe Youtube::Metadata do
     end
 
     it "declares what the episode says over the feed's defaults" do
-      config.assign_attributes(made_for_kids: true, paid_product_placement: false, notify_subscribers: true)
-      episode_config.assign_attributes(made_for_kids: false, paid_product_placement: true, notify_subscribers: false)
+      config.assign_attributes(made_for_kids: true, paid_product_placement: false)
+      episode_config.assign_attributes(made_for_kids: false, paid_product_placement: true)
 
       refute meta.made_for_kids
       assert meta.paid_product_placement
-      refute meta.notify_subscribers
       refute meta.contains_synthetic_media
     end
 
@@ -114,7 +113,15 @@ describe Youtube::Metadata do
 
       assert meta.made_for_kids
       assert meta.contains_synthetic_media
+    end
+
+    it "leaves notifying subscribers to the feed" do
       assert meta.notify_subscribers
+
+      config.notify_subscribers = false
+
+      refute Youtube::Metadata.new(episode, feed).notify_subscribers
+      refute_respond_to episode_config, :notify_subscribers
     end
   end
 
@@ -164,14 +171,6 @@ describe Youtube::Metadata do
 
       episode.youtube_config.paid_product_placement = true
       refute_equal described, Youtube::Metadata.new(episode, feed).digest
-    end
-
-    it "does not change with who is notified of the upload" do
-      digest = meta.digest
-
-      episode.build_youtube_config(notify_subscribers: false)
-
-      assert_equal digest, Youtube::Metadata.new(episode, feed).digest
     end
 
     it "does not change with the privacy options" do

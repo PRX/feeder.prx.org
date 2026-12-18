@@ -1,0 +1,25 @@
+<% config = episode_youtube_config(episode) %>
+<% disabled = Youtube::Thumbnail.usable?(episode.ready_image) ? [] : ["episode_image"] %>
+
+<div data-controller="toggle-field">
+  <%= form.fields_for :youtube_config, config, include_id: false do |fields| %>
+    <div class="form-floating input-group">
+      <%= fields.select :thumbnail_source, episode_youtube_thumbnail_options, {disabled: disabled}, data: {action: "toggle-field#displayOnlyThisField"} %>
+      <%= fields.label :thumbnail_source %>
+      <%= field_help_text t(".help.thumbnail_source") %>
+    </div>
+  <% end %>
+
+  <div class="mt-4 <%= "d-none" unless config.thumbnail_upload? %>" data-toggle-field-target="field" field="upload">
+    <%= turbo_frame_tag "episode-form-youtube-thumbnail", data: {controller: "morphdom"} do %>
+      <% episode.youtube_thumbnails.build if episode.youtube_thumbnails.empty? %>
+
+      <%= form.fields_for :youtube_thumbnails, include_id: false do |fields| %>
+        <% path = episode_destroy_image_path(episode, fields) %>
+        <% rpath = episode_retry_image_path(episode, fields) %>
+
+        <%= render "images/form", form: fields, image: fields.object, delete_path: path, retry_path: rpath %>
+      <% end %>
+    <% end %>
+  </div>
+</div>

@@ -1,0 +1,26 @@
+<div class="col-12 mb-4">
+  <div class="card shadow border-0">
+    <div class="card-header card-header-light">
+      <h2 class="card-title h5"><%= t(".title") %></h2>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-12 col-md-6 mb-4"><%= explicit %></div>
+
+        <%= form.fields_for :youtube_config, episode_youtube_config(episode), include_id: false do |fields| %>
+          <% Youtube::EpisodeConfig::DECLARATIONS.each_with_index do |option, index| %>
+            <% selected = fields.object[option].nil? ? "" : fields.object[option].to_s %>
+
+            <div class="<%= class_names("col-12", "col-md-6", "mb-4": index < 2, "mb-md-0": index == 1) %>">
+              <div class="form-floating input-group">
+                <%= fields.select option, episode_youtube_declaration_options(episode, option), {selected: selected} %>
+                <%= fields.label option %>
+                <%= field_help_text t(".help.#{option}") %>
+              </div>
+            </div>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

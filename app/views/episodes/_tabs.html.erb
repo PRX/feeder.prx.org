@@ -8,9 +8,6 @@
       <%= render "episode_media/tab", episode: @episode %>
       <%= tab_link_to t(".transcript"), episode_transcripts_path(@episode) %>
       <%= tab_link_to t(".player"), episode_player_path(@episode) %>
-      <% if episode_youtube_tab?(@episode) %>
-        <%= tab_link_to t(".youtube"), episode_youtube_path(@episode) %>
-      <% end %>
     <% else %>
       <%= tab_link_to t(".new"), new_podcast_episode_path(@podcast), active: true %>
     <% end %>

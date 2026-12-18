@@ -76,6 +76,23 @@ describe Youtube::EpisodeConfig do
       assert_equal "Hello", config.description
     end
 
+    it "does not keep what a form only showed, when the episode's own details change with it" do
+      episode.assign_attributes(title: "A New Title", description: "<p>New words</p>")
+      config.assign_attributes(title: "The Title", description: "Hello there\r\n", offered_title: "The Title", offered_description: "Hello there")
+
+      assert config.valid?
+      assert_nil config.title
+      assert_nil config.description
+    end
+
+    it "does not hold up a save over details it was only shown" do
+      episode.title = "a" * 101
+      config.assign_attributes(title: "a" * 101, offered_title: "a" * 101)
+
+      assert config.valid?
+      assert_nil config.title
+    end
+
     it "offers the description with the footer of the episode's youtube feed" do
       feed = episode.feeds.first
       feed.update!(episode_footer: "Support us")
@@ -151,6 +168,5 @@ describe Youtube::EpisodeConfig do
     assert_equal false, config.reload.made_for_kids
     assert_equal true, config.paid_product_placement
     assert_nil config.contains_synthetic_media
-    assert_nil config.notify_subscribers
   end
 end

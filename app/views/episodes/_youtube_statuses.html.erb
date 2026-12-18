@@ -31,8 +31,8 @@
         <p class="status-text mt-2 text-danger"><%= t(".details_problem", problem: problem) %></p>
       <% end %>
 
-      <% if status.details_fixable? && episode_youtube_tab?(episode) %>
-        <p class="status-text mt-2"><%= link_to t(".fix_details"), episode_youtube_path(episode) %></p>
+      <% if status.details_fixable? && episode_youtube_settings?(episode) %>
+        <p class="status-text mt-2"><%= link_to t(".fix_details"), edit_episode_path(episode, anchor: "youtube-details") %></p>
       <% end %>
 
       <% if status.thumbnail_error %>

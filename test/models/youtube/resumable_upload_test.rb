@@ -86,8 +86,8 @@ describe Youtube::ResumableUpload do
     assert_equal [[:head_object, "test-prx-feed", episode.uncut.path], [:get_object, "test-prx-feed", episode.uncut.path]], requests
   end
 
-  it "notifies subscribers when the episode says to, over the feed's default" do
-    episode.create_youtube_config!(notify_subscribers: false)
+  it "notifies subscribers when the feed says to" do
+    feed.youtube_config.update!(notify_subscribers: false)
     start = stub_request(:post, Youtube::ResumableUpload::UPLOAD_URL).with(query: hash_including(notifySubscribers: "false"))
       .to_return(status: 200, headers: {"Location" => session_uri})
 
