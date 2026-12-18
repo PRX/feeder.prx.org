@@ -20,10 +20,29 @@ describe Youtube::Metadata do
     assert_equal "Read more (https://prx.org/more) at https://prx.org\n\nThanks", meta.description
   end
 
+  it "writes lists out as lines" do
+    episode.description = "<div>Today:</div><ul><li>Rivers</li><li>Lakes</li></ul>"
+
+    assert_equal "Today:\n\n* Rivers\n* Lakes", meta.description
+  end
+
   it "adds the feed's episode footer" do
     feed.episode_footer = "Support us"
 
     assert_equal "Hello there\n\nSupport us", meta.description
+  end
+
+  it "sets the footer apart whatever the description ends with" do
+    episode.description = "<div>Hello <b>there</b></div>"
+    feed.episode_footer = 'Support us at <a href="https://prx.org/give">PRX</a>'
+
+    assert_equal "Hello there\n\nSupport us at PRX (https://prx.org/give)", meta.description
+  end
+
+  it "has no description to send for an episode without one" do
+    episode.assign_attributes(description: nil, subtitle: nil, title: nil)
+
+    assert_equal "", meta.default_description
   end
 
   it "reports what youtube would refuse" do

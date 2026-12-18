@@ -29,8 +29,16 @@ class TextSanitizerTest < ActiveSupport::TestCase
   it "writes links out as text" do
     html = '<p>See <a href="https://prx.org/a">the show</a>, <a href="https://prx.org">https://prx.org</a>, ' \
       '<a href="/relative">here</a> & <a href="mailto:me@prx.org">me</a></p><script>x</script>'
-    assert_equal "See the show (https://prx.org/a), https://prx.org, here & me", model.sanitize_text_with_links(html)
+    assert_equal "See the show (https://prx.org/a), https://prx.org, here & me (me@prx.org)", model.sanitize_text_with_links(html)
     assert_nil model.sanitize_text_with_links("")
+  end
+
+  it "keeps lists and breaks as text" do
+    html = "<div>One<br>Two<br><br><br>Three</div><h2>Steps</h2><ul><li>First</li><li>Second</li></ul>" \
+      '<ol><li>Open</li><li><a href="https://prx.org/b">Close</a>.</li></ol><blockquote>Done</blockquote>'
+    text = "One\nTwo\n\nThree\n\nSteps\n\n* First\n* Second\n\n1. Open\n2. Close (https://prx.org/b).\n\nDone"
+
+    assert_equal text, model.sanitize_text_with_links(html)
   end
 
   it "adds space near some tags" do

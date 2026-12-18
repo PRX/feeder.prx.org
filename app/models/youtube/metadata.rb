@@ -6,7 +6,6 @@ module Youtube
   # defaults. Nothing the user wrote is shortened or cleaned for them.
   class Metadata
     include TextSanitizer
-    include PodcastsHelper
 
     MAX_TITLE_CHARS = 100
     # Documented in both characters and bytes, so the smaller is kept to
@@ -38,9 +37,11 @@ module Youtube
       episode.title.to_s
     end
 
-    # YouTube takes plain text, so links are written out
+    # YouTube takes plain text, so lists, breaks and links are written out.
+    # The feed's footer is set apart from the episode's description.
     def default_description
-      sanitize_text_with_links(episode_description(episode, feed)).to_s
+      [episode.description_with_default, feed.episode_footer]
+        .map { |html| sanitize_text_with_links(html) }.compact_blank.join("\n\n")
     end
 
     # Each is the episode's own choice, or else the feed's default
