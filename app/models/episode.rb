@@ -197,10 +197,12 @@ class Episode < ApplicationRecord
     (explicit || podcast&.explicit) == "true"
   end
 
-  # Whether AI-generated content is declared: the episode's own answer, or
-  # else its podcast's. Nil when neither has said.
-  def ai_content_with_default
-    ai_content.nil? ? podcast&.ai_content : ai_content
+  # What is declared of the episode's content: its own answer, or else its
+  # podcast's. Nil when neither has said.
+  Podcast::DECLARATIONS.each do |declaration|
+    define_method(:"#{declaration}_with_default") do
+      self[declaration].nil? ? podcast&.public_send(declaration) : self[declaration]
+    end
   end
 
   # UI displays nil as "inherit"

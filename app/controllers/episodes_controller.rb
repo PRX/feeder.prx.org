@@ -179,7 +179,7 @@ class EpisodesController < ApplicationController
       :description,
       :production_notes,
       :explicit_option,
-      :ai_content,
+      *Podcast::DECLARATIONS,
       :itunes_type,
       :season_number,
       :episode_number,
@@ -206,7 +206,7 @@ class EpisodesController < ApplicationController
     return {} unless @episode && helpers.episode_youtube_settings?(@episode)
 
     {
-      youtube_config_attributes: [:description, :offered_description, *Youtube::EpisodeConfig::DECLARATIONS],
+      youtube_config_attributes: %i[description offered_description],
       youtube_thumbnails_attributes: %i[id original_url size _destroy _retry]
     }
   end

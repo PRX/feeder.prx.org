@@ -76,7 +76,7 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
 
     patch podcast_feed_url(podcast, feed), params: {feed: {title: "Changed", youtube_settings: {
       credential_id: credential.id, playlist_id: "PL1", category_id: "22", privacy_status: "unlisted",
-      on_unpublish: "leave", on_media_change: "flag", publish_enabled: "1", made_for_kids: "0"
+      on_unpublish: "leave", on_media_change: "flag", publish_enabled: "1", notify_subscribers: "0"
     }}}
 
     assert_redirected_to podcast_feed_url(podcast, feed)

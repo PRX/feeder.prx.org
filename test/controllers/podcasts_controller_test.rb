@@ -82,6 +82,23 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "declares made for kids and paid promotion" do
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[made_for_kids]'] option[selected][value='']", text: "Not declared"
+    assert_select "select[name='podcast[paid_product_placement]'] option[selected][value='']", text: "Not declared"
+
+    Podcast.stub_any_instance(:copy_media, true) do
+      patch podcast_url(podcast), params: {podcast: {made_for_kids: "false", paid_product_placement: "true"}}
+    end
+
+    assert_equal false, podcast.reload.made_for_kids
+    assert_equal true, podcast.paid_product_placement
+
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[made_for_kids]'] option[selected][value='false']", text: "No"
+    assert_select "select[name='podcast[paid_product_placement]'] option[selected][value='true']", text: "Yes"
+  end
+
   test "authorizes updating podcasts" do
     podcast.update(prx_account_uri: "/api/v1/accounts/456")
     patch podcast_url(podcast), params: {podcast: params}

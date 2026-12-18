@@ -108,7 +108,7 @@ class PodcastsController < ApplicationController
       :prx_account_uri,
       :link,
       :explicit,
-      :ai_content,
+      *Podcast::DECLARATIONS,
       :serial_order,
       :language,
       :owner_name,

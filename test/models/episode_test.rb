@@ -228,6 +228,16 @@ describe Episode do
     assert episode.itunes_block
   end
 
+  it "declares of its content what its podcast does, unless it has its own answer" do
+    podcast = episode.podcast
+    podcast.assign_attributes(made_for_kids: true, paid_product_placement: false)
+    episode.made_for_kids = false
+
+    assert_equal false, episode.made_for_kids_with_default
+    assert_equal false, episode.paid_product_placement_with_default
+    assert_nil episode.ai_content_with_default
+  end
+
   it "declares ai-generated content as its podcast does, unless it has its own answer" do
     podcast = episode.podcast
     assert_nil episode.ai_content_with_default

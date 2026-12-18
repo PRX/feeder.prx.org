@@ -109,19 +109,26 @@ describe Youtube::Metadata do
       refute meta.description_problem?
     end
 
-    it "declares what the episode says over the feed's defaults" do
-      config.assign_attributes(made_for_kids: true, paid_product_placement: false)
-      episode_config.assign_attributes(made_for_kids: false, paid_product_placement: true)
+    it "declares what the episode says over its podcast" do
+      podcast.assign_attributes(made_for_kids: true, paid_product_placement: false)
+      episode.assign_attributes(made_for_kids: false, paid_product_placement: true)
 
       refute meta.made_for_kids
       assert meta.paid_product_placement
     end
 
-    it "declares the feed's defaults where the episode says nothing" do
-      config.assign_attributes(made_for_kids: true, paid_product_placement: true)
+    it "declares what the podcast says where the episode says nothing" do
+      podcast.assign_attributes(made_for_kids: true, paid_product_placement: true)
 
       assert meta.made_for_kids
       assert meta.paid_product_placement
+    end
+
+    it "declares no where neither has said" do
+      assert_equal false, meta.made_for_kids
+      assert_equal false, meta.paid_product_placement
+      refute_respond_to config, :made_for_kids
+      refute_respond_to episode_config, :paid_product_placement
     end
 
     it "discloses altered or synthetic content where ai-generated content is declared" do
@@ -183,18 +190,18 @@ describe Youtube::Metadata do
       refute_equal digest, Youtube::Metadata.new(episode, feed).digest
 
       episode.title = "The Title"
-      config.made_for_kids = true
+      podcast.made_for_kids = true
       refute_equal digest, Youtube::Metadata.new(episode, feed).digest
     end
 
-    it "changes with the episode's own youtube config" do
+    it "changes with the episode's plain text description and its declarations" do
       digest = meta.digest
 
       episode.build_youtube_config(description: "Watch this")
       described = Youtube::Metadata.new(episode, feed).digest
       refute_equal digest, described
 
-      episode.youtube_config.paid_product_placement = true
+      episode.paid_product_placement = true
       refute_equal described, Youtube::Metadata.new(episode, feed).digest
     end
 
@@ -209,7 +216,8 @@ describe Youtube::Metadata do
 
   describe "#insert_body" do
     it "is the video resource for a new upload" do
-      config.update!(category_id: "22", made_for_kids: true, paid_product_placement: true)
+      config.update!(category_id: "22")
+      podcast.assign_attributes(made_for_kids: true, paid_product_placement: true)
 
       body = meta.insert_body(privacy_status: "private")
 
@@ -219,9 +227,9 @@ describe Youtube::Metadata do
     end
 
     it "carries the episode's own details and declarations" do
-      config.update!(made_for_kids: true)
-      episode.build_youtube_config(description: "Watch this", made_for_kids: false)
-      episode.ai_content = true
+      podcast.made_for_kids = true
+      episode.build_youtube_config(description: "Watch this")
+      episode.assign_attributes(made_for_kids: false, ai_content: true)
 
       body = meta.insert_body(privacy_status: "private")
 
@@ -267,7 +275,7 @@ describe Youtube::Metadata do
     end
 
     it "changes only the status part for a privacy change" do
-      config.update!(made_for_kids: true)
+      podcast.made_for_kids = true
 
       body = meta.status_body(current, privacy_status: "unlisted")
 

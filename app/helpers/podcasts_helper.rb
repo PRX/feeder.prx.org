@@ -101,8 +101,8 @@ module PodcastsHelper
   end
 
   # blank is a podcast that has not said
-  def podcast_ai_content_options
-    [["undeclared", ""], ["true", "true"], ["false", "false"]].map { |key, val| [I18n.t("helpers.label.podcast.ai_contents.#{key}"), val] }
+  def podcast_declaration_options
+    [["undeclared", ""], ["true", "true"], ["false", "false"]].map { |key, val| [I18n.t("helpers.label.podcast.declarations.#{key}"), val] }
   end
 
   def podcast_serial_order_options

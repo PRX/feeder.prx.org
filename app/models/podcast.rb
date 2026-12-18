@@ -53,6 +53,9 @@ class Podcast < ApplicationRecord
   validates :restrictions, media_restrictions: true
   validate :apple_key_belongs_to_account
 
+  # what a podcast says of its content: yes, no, or nil when it has not said
+  DECLARATIONS = %i[ai_content made_for_kids paid_product_placement].freeze
+
   # these keep changing - so just translate to the current accepted values
   VALID_EXPLICITS = %w[false true]
   EXPLICIT_ALIASES = {

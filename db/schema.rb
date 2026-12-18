@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000006) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -173,9 +173,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000006) do
     t.string "itunes_type", default: "full"
     t.string "keyword_xid"
     t.integer "lock_version", default: 0, null: false
+    t.boolean "made_for_kids"
     t.integer "medium"
     t.string "original_guid"
     t.text "overrides"
+    t.boolean "paid_product_placement"
     t.integer "podcast_id"
     t.integer "position"
     t.text "production_notes"
@@ -445,11 +447,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000006) do
     t.string "link"
     t.integer "lock_version", default: 0, null: false
     t.datetime "locked_until", precision: nil
+    t.boolean "made_for_kids"
     t.string "managing_editor_email"
     t.string "managing_editor_name"
     t.integer "max_episodes"
     t.string "owner_email"
     t.string "owner_name"
+    t.boolean "paid_product_placement"
     t.string "path"
     t.string "payment_pointer"
     t.string "prx_account_uri"
@@ -649,11 +653,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000006) do
     t.string "category_id"
     t.datetime "created_at", null: false
     t.bigint "feed_id", null: false
-    t.boolean "made_for_kids", default: false, null: false
     t.boolean "notify_subscribers", default: true, null: false
     t.string "on_media_change", default: "flag", null: false
     t.string "on_unpublish"
-    t.boolean "paid_product_placement", default: false, null: false
     t.string "privacy_status"
     t.datetime "publish_after"
     t.boolean "publish_enabled", default: false, null: false
@@ -681,8 +683,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000006) do
     t.datetime "created_at", null: false
     t.text "description"
     t.bigint "episode_id", null: false
-    t.boolean "made_for_kids"
-    t.boolean "paid_product_placement"
     t.datetime "updated_at", null: false
     t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
   end

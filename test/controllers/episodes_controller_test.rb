@@ -17,6 +17,34 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "has its content declarations on a card with explicit" do
+    podcast.update!(made_for_kids: false)
+
+    get edit_episode_url(episode)
+
+    assert_select ".card", text: /Content Declarations/ do
+      assert_select "select", count: 4
+      assert_select "select[name='episode[explicit_option]']"
+      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Use the podcast's setting (Not declared)"
+      assert_select "select[name='episode[made_for_kids]'] option[selected]", text: "Use the podcast's setting (No)"
+      assert_select "select[name='episode[paid_product_placement]'] option[selected]", text: "Use the podcast's setting (Not declared)"
+      assert_select "label", text: "Made for Kids"
+      assert_select "label", text: "Paid Promotion"
+    end
+  end
+
+  test "declares made for kids and paid promotion, or leaves them to the podcast" do
+    patch episode_url(episode), params: {episode: {made_for_kids: "true", paid_product_placement: "false"}}
+
+    assert_equal true, episode.reload.made_for_kids
+    assert_equal false, episode.paid_product_placement
+
+    patch episode_url(episode), params: {episode: {made_for_kids: "", paid_product_placement: ""}}
+
+    assert_nil episode.reload.made_for_kids
+    assert_nil episode.paid_product_placement
+  end
+
   test "declares ai-generated content, or leaves it to the podcast" do
     podcast.update!(ai_content: true)
 

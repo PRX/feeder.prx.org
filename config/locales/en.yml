@@ -414,14 +414,10 @@ en:
         privacy_status: Video Privacy
         on_unpublish: When an Episode Leaves the Feed
         on_media_change: When an Episode's Video is Replaced
-        made_for_kids: Videos are made for kids
-        paid_product_placement: Videos contain paid promotion
         notify_subscribers: Notify channel subscribers of new videos
         publish_enabled: Enable publishing to YouTube
       youtube/episode_config:
         description: Plain Text Description
-        made_for_kids: "YouTube: made for kids"
-        paid_product_placement: "YouTube: paid promotion"
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -448,7 +444,9 @@ en:
         episode_number: Episode Number
         explicit_option: Explicit
         ai_content: "AI Disclosure: AI-generated content"
-        ai_contents:
+        made_for_kids: Made for Kids
+        paid_product_placement: Paid Promotion
+        declarations:
           inherit: Use the podcast's setting (%{podcast_value})
         explicit_options:
           inherit: Inherit
@@ -637,7 +635,9 @@ en:
           false: Clean
           true: Explicit
         ai_content: "AI Disclosure: AI-generated content"
-        ai_contents:
+        made_for_kids: Made for Kids
+        paid_product_placement: Paid Promotion
+        declarations:
           undeclared: Not declared
           false: "No"
           true: "Yes"
@@ -916,16 +916,10 @@ en:
       title: "%{title} - New Episode"
     form_declarations:
       title: Content Declarations
-      options:
-        feed: Use the feed's setting
-        feed_yes: Use the feed's setting (Yes)
-        feed_no: Use the feed's setting (No)
-        "yes": "Yes"
-        "no": "No"
       help:
         ai_content: Declare whether this episode uses AI-generated content, in whole or in part, such as narration, voices or music. The answer goes in your feeds as a <code>podcast:txt</code> tag for this episode. Where its video is published to YouTube, it is also disclosed there as altered or synthetic content.
-        made_for_kids: Declare this episode's video on YouTube as made for kids. YouTube requires this to be set for every video.
-        paid_product_placement: Declare on YouTube that this episode's video contains paid promotion, such as product placement, sponsorships or endorsements.
+        made_for_kids: Declare whether this episode is made for kids. Where its video is published to YouTube, it is declared there, which YouTube requires for every video.
+        paid_product_placement: Declare whether this episode contains paid promotion, such as product placement, sponsorships or endorsements. Where its video is published to YouTube, it is declared there.
     form_youtube_description:
       title: Plain Text Description
       help:
@@ -1153,7 +1147,7 @@ en:
       no_channels_html: No YouTube channels are connected to this podcast's account. Connect one on the <a href="%{href}">Integrations</a> tab.
       revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
       lookup_failed: Failed to load playlists and categories from YouTube.
-      defaults_hint: Made for kids and paid promotion apply to each video unless changed on its episode. Altered or synthetic content follows the AI disclosure of the podcast and its episodes.
+      declarations_hint: Each video is declared as made for kids, containing paid promotion, or with altered or synthetic content from the content declarations of the podcast and its episodes.
       upload_notice_html: With publishing enabled, saving uploads this feed's video episodes to YouTube as they are released. By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">https://www.youtube.com/t/terms</a>. Please be sure not to violate others' copyright or privacy rights.
       channels:
         revoked: "%{title} (needs reconnecting)"
@@ -1176,8 +1170,6 @@ en:
         privacy_status: Who can see a video on YouTube once its episode is released. Until then it is uploaded as private.
         on_unpublish: What happens to a video on YouTube when its episode is unpublished, deleted or removed from this feed.
         on_media_change: YouTube can't replace the file of a video, so new media means a new video with a new link. Choose whether that happens automatically.
-        made_for_kids: Declare this feed's videos as made for kids, unless an episode says otherwise. YouTube requires this to be set for every video.
-        paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements, unless an episode says otherwise.
         notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
         publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
@@ -1550,6 +1542,8 @@ en:
         copyright: Copyright notice for content in the podcast.
         description: A full description of this podcast.
         ai_content: Declare whether this podcast uses AI-generated content, in whole or in part, such as narration, voices or music. The answer goes in your feeds as a <code>podcast:txt</code> tag, and each episode can give its own. Videos published to YouTube are disclosed there as altered or synthetic content. Until you declare one way or the other, nothing is said.
+        made_for_kids: Declare whether this podcast is made for kids. Each episode can give its own answer. Videos published to YouTube are declared there, which YouTube requires for every video. Until you declare one way or the other, YouTube is told they are not.
+        paid_product_placement: Declare whether this podcast contains paid promotion, such as product placement, sponsorships or endorsements. Each episode can give its own answer. Videos published to YouTube are declared there. Until you declare one way or the other, YouTube is told they do not.
         explicit: In accordance with <a href="https://help.apple.com/itc/podcasts_connect/#/itc1723472cb" target="_blank">the requirements for Apple Podcasts podcast content</a>, do any of your podcast episodes contain explicit material?
         itunes_category: Select the <a href="https://help.apple.com/itc/podcasts_connect/#/itc9267a2f12" target="_blank">Apple Podcasts category and subcategory</a>, if applicable, that best describe this podcast.
         language: Select which language your podcast is in.

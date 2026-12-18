@@ -2,12 +2,8 @@
 
 module Youtube
   # What an episode's video is given on YouTube, where that differs from the
-  # episode itself and from its feed's defaults (Youtube::Config). It applies
-  # on every channel the episode is published to.
+  # episode itself. It applies on every channel the episode is published to.
   class EpisodeConfig < ApplicationRecord
-    # Declared for each video. Left nil, the feed's default stands.
-    DECLARATIONS = %i[made_for_kids paid_product_placement].freeze
-
     # What a form showed for the description when the episode had none of
     # its own in plain text
     attr_accessor :offered_description

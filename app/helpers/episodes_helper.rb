@@ -16,11 +16,11 @@ module EpisodesHelper
   end
 
   # blank follows the podcast, whose own answer is named
-  def episode_ai_content_options(episode)
-    podcast = episode.podcast&.ai_content
-    inherit = I18n.t("helpers.label.episode.ai_contents.inherit", podcast_value: I18n.t("helpers.label.podcast.ai_contents.#{podcast.nil? ? "undeclared" : podcast}"))
+  def episode_declaration_options(episode, declaration)
+    podcast = episode.podcast&.public_send(declaration)
+    inherit = I18n.t("helpers.label.episode.declarations.inherit", podcast_value: I18n.t("helpers.label.podcast.declarations.#{podcast.nil? ? "undeclared" : podcast}"))
 
-    [[inherit, ""], [I18n.t("helpers.label.podcast.ai_contents.true"), "true"], [I18n.t("helpers.label.podcast.ai_contents.false"), "false"]]
+    [[inherit, ""], [I18n.t("helpers.label.podcast.declarations.true"), "true"], [I18n.t("helpers.label.podcast.declarations.false"), "false"]]
   end
 
   # Delivery status of the episode in each feed delivering it through the
@@ -79,14 +79,6 @@ module EpisodesHelper
   # Those details, there to fill in when the episode has none yet
   def episode_youtube_config(episode)
     episode.youtube_config || episode.build_youtube_config
-  end
-
-  # The feed's setting is named when the episode's YouTube feeds agree on it
-  def episode_youtube_declaration_options(episode, option)
-    defaults = episode.youtube_feeds.map { |feed| feed.youtube_config.public_send(option) }.uniq
-    default = {[true] => "feed_yes", [false] => "feed_no"}.fetch(defaults, "feed")
-
-    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episodes.form_declarations.options.#{key}"), value] }
   end
 
   # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file

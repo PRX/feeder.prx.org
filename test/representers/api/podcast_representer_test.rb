@@ -31,6 +31,16 @@ describe Api::PodcastRepresenter do
     assert_equal json["feedImage"]["href"], "http://some.where/test/fixtures/valid_feed_image.png"
   end
 
+  it "includes whether it is made for kids and contains paid promotion" do
+    assert_nil json["madeForKids"]
+
+    podcast.assign_attributes(made_for_kids: true, paid_product_placement: false)
+    declared = JSON.parse(Api::PodcastRepresenter.new(podcast).to_json)
+
+    assert_equal true, declared["madeForKids"]
+    assert_equal false, declared["paidProductPlacement"]
+  end
+
   it "includes the ai-generated content declaration" do
     assert_nil json["aiContent"]
 

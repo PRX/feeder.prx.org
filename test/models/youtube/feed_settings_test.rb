@@ -123,14 +123,14 @@ describe Youtube::FeedSettings do
       assert_equal "flag", settings.on_media_change
       assert settings.publish_enabled
       assert settings.notify_subscribers
-      refute settings.made_for_kids
+      refute_respond_to settings, :made_for_kids
     end
 
     it "keeps settings the form did not submit" do
-      assert feed.update(youtube_settings: {made_for_kids: "1"})
+      assert feed.update(youtube_settings: {notify_subscribers: "0"})
 
       feed.reload
-      assert feed.youtube_config.made_for_kids?
+      refute feed.youtube_config.notify_subscribers?
       assert feed.youtube_config.publish_enabled?
       assert_equal "22", feed.youtube_config.category_id
       assert_equal "PL1", feed.youtube_channel_feed_binding.playlist_id

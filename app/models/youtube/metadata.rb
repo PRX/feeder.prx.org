@@ -41,16 +41,17 @@ module Youtube
         .map { |html| sanitize_text_with_links(html) }.compact_blank.join("\n\n")
     end
 
-    # Each is the episode's own choice, or else the feed's default
-    Youtube::EpisodeConfig::DECLARATIONS.each do |option|
-      define_method(option) do
-        own = episode_config&.public_send(option)
-        own.nil? ? config.public_send(option) : own
-      end
+    # Each is what the episode, or else its podcast, declares of its content.
+    # One that neither has answered is sent as no.
+    def made_for_kids
+      !!episode.made_for_kids_with_default
     end
 
-    # YouTube's altered or synthetic content is what the episode, or else its
-    # podcast, declares of AI-generated content
+    def paid_product_placement
+      !!episode.paid_product_placement_with_default
+    end
+
+    # YouTube's altered or synthetic content is their AI-generated content
     def contains_synthetic_media
       !!episode.ai_content_with_default
     end

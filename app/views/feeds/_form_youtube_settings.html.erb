@@ -69,9 +69,9 @@
               <%= field_help_text t(".help.on_media_change") %>
             </div>
 
-            <p class="small text-muted mb-2"><%= t(".defaults_hint") %></p>
+            <p class="small text-muted mb-2"><%= t(".declarations_hint") %></p>
 
-            <% [*Youtube::EpisodeConfig::DECLARATIONS, :notify_subscribers, :publish_enabled].each do |option| %>
+            <% %i[notify_subscribers publish_enabled].each do |option| %>
               <div class="<%= class_names("form-check", "mb-2", "lh-sm", "mt-3": option == :publish_enabled) %>">
                 <%= youtube.check_box option %>
                 <div class="d-flex align-items-center">

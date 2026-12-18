@@ -7,7 +7,6 @@ describe Youtube::EpisodeConfig do
   it "is valid with nothing set" do
     assert config.valid?
     assert_nil config.description
-    assert_nil config.made_for_kids
   end
 
   it "belongs to one episode" do
@@ -89,12 +88,5 @@ describe Youtube::EpisodeConfig do
 
       assert_equal "Hello there\n\nSupport us", config.default_description
     end
-  end
-
-  it "leaves each declaration to the feed until it is made" do
-    config.update!(made_for_kids: false, paid_product_placement: true)
-
-    assert_equal false, config.reload.made_for_kids
-    assert_equal true, config.paid_product_placement
   end
 end

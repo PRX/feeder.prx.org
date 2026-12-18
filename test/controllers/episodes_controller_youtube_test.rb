@@ -6,7 +6,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   let(:feed) { podcast.default_feed }
   let(:episode) { create(:hls_video_episode, podcast: podcast, title: "The Title", description: "<p>Hello <b>there</b></p>", published_at: 1.day.ago) }
   let(:credential) { create(:youtube_credential, account_id: 123, channel_id: "UC1") }
-  let(:config) { create(:youtube_config, feed: feed, made_for_kids: true) }
+  let(:config) { create(:youtube_config, feed: feed) }
   let(:fields) { "episode[youtube_config_attributes]" }
 
   setup_current_user { build(:user, account_id: 123) }
@@ -19,8 +19,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   # what the form sends when nothing in it for YouTube was touched
   def details(overrides = {})
     {
-      description: "Hello there", offered_description: "Hello there",
-      made_for_kids: "", paid_product_placement: ""
+      description: "Hello there", offered_description: "Hello there"
     }.merge(overrides)
   end
 
@@ -32,12 +31,10 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     get edit_episode_url(episode)
 
     assert_response :success
-    assert_select ".card", text: /Content Declarations/ do
-      assert_select "select[name='episode[explicit_option]']"
-      assert_select "select[name='#{fields}[made_for_kids]'] option[selected]", text: "Use the feed's setting (Yes)"
-      assert_select "select[name='#{fields}[paid_product_placement]'] option[selected]", text: "Use the feed's setting (No)"
-      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Use the podcast's setting (Not declared)"
-    end
+    assert_select "textarea[name='#{fields}[description]']"
+    assert_select "turbo-frame#episode-form-youtube-thumbnail"
+    assert_select "[name='#{fields}[made_for_kids]']", count: 0
+    assert_select "[name='#{fields}[paid_product_placement]']", count: 0
     assert_select "[name='#{fields}[contains_synthetic_media]']", count: 0
     assert_select "[name='#{fields}[notify_subscribers]']", count: 0
     assert_select "[name='#{fields}[id]']", count: 0
@@ -75,42 +72,40 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[name^='episode[youtube']", count: 0
     assert_select ".card", text: /Content Declarations/ do
-      assert_select "select", count: 2
-      assert_select "select[name='episode[explicit_option]']"
-      assert_select "select[name='episode[ai_content]']"
+      assert_select "select", count: 4
     end
   end
 
   test "saves what was written for youtube" do
-    save(details(description: "Watch\r\nthis", paid_product_placement: "true", made_for_kids: "false"))
+    save(details(description: "Watch\r\nthis"))
 
     assert_redirected_to edit_episode_url(episode)
-    saved = episode.reload.youtube_config
-    assert_equal "Watch\nthis", saved.description
-    assert_equal true, saved.paid_product_placement
-    assert_equal false, saved.made_for_kids
+    assert_equal "Watch\nthis", episode.reload.youtube_config.description
   end
 
   test "goes on following the episode where nothing was changed" do
-    save(details(paid_product_placement: "true"))
+    save(details, subtitle: "Changed")
 
-    saved = episode.reload.youtube_config
-    assert_nil saved.description
-    assert_equal true, saved.paid_product_placement
+    assert_equal "Changed", episode.reload.subtitle
+    assert_nil episode.youtube_config.description
   end
 
-  test "discloses ai-generated content to youtube from the episode's own answer" do
-    podcast.update!(ai_content: false)
+  test "declares to youtube what the episode says of its content, or else its podcast" do
+    podcast.update!(ai_content: false, made_for_kids: true)
 
-    save(details, ai_content: "true")
+    save(details, ai_content: "true", made_for_kids: "false", paid_product_placement: "true")
 
-    assert_equal true, episode.reload.ai_content
-    assert Youtube::Metadata.new(episode, feed).contains_synthetic_media
+    meta = Youtube::Metadata.new(episode.reload, feed)
+    assert meta.contains_synthetic_media
+    refute meta.made_for_kids
+    assert meta.paid_product_placement
 
-    save(details, ai_content: "")
+    save(details, ai_content: "", made_for_kids: "", paid_product_placement: "")
 
-    assert_nil episode.reload.ai_content
-    refute Youtube::Metadata.new(episode, feed).contains_synthetic_media
+    meta = Youtube::Metadata.new(episode.reload, feed)
+    refute meta.contains_synthetic_media
+    assert meta.made_for_kids
+    refute meta.paid_product_placement
   end
 
   test "goes on following the episode when its own description changes in the same save" do
@@ -131,13 +126,11 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   end
 
   test "goes back to following the episode when the plain text description is cleared" do
-    episode.create_youtube_config!(description: "Watch this", made_for_kids: false)
+    episode.create_youtube_config!(description: "Watch this")
 
     save(details(description: "").except(:offered_description))
 
-    saved = episode.reload.youtube_config
-    assert_nil saved.description
-    assert_nil saved.made_for_kids
+    assert_nil episode.reload.youtube_config.description
   end
 
   test "shows what youtube would not accept" do
@@ -254,7 +247,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     ApplicationController.stub_any_instance(:prx_auth_token, build(:read_only_user, account_id: 123)) do
       get edit_episode_url(episode)
       assert_response :success
-      assert_select "select[name='#{fields}[made_for_kids]'][disabled]"
+      assert_select "textarea[name='#{fields}[description]'][disabled]"
 
       save(details(description: "Watch this"))
       assert_response :forbidden
