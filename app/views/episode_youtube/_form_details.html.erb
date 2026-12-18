@@ -11,7 +11,7 @@
 
 <div class="col-12 mb-4">
   <div class="form-floating input-group">
-    <%= fields.text_area :description, value: config.description.presence || config.default_description, style: "height: 20rem", data: {value_was: config.description_was.presence || config.default_description} %>
+    <%= fields.text_area :description, value: config.description.presence || config.default_description, class: "form-control form-control-autosize", data: {value_was: config.description_was.presence || config.default_description} %>
     <%= fields.label :description %>
     <%= field_help_text t(".help.description") %>
   </div>
