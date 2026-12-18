@@ -146,7 +146,7 @@ class Feed < ApplicationRecord
 
   # The episodes rendered into this feed's RSS.
   def rss_episodes
-    feed_episodes.includes(:contents, :persons, :ready_image, :transcript, :uncut, podcast: :delegated_delivery_configs, media_versions: :media_resources).feed_ready
+    feed_episodes.includes(:contents, :persons, :ready_image, :ready_preview_image, :transcript, :uncut, podcast: :delegated_delivery_configs, media_versions: :media_resources).feed_ready
   end
 
   def feed_episode_ids

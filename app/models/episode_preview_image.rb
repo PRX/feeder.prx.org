@@ -1,6 +1,6 @@
-# An image to show for an episode's video before it plays, such as its
-# thumbnail on YouTube. It is uploaded apart from the episode's cover image,
-# processed like it, and kept to what YouTube takes as a thumbnail.
+# An image to show for an episode's video before it plays: its poster in a
+# feed, and its thumbnail on YouTube. It is uploaded apart from the episode's
+# cover image, processed like it, and kept to what YouTube takes as a thumbnail.
 class EpisodePreviewImage < ApplicationRecord
   include ImageFile
 
@@ -20,6 +20,14 @@ class EpisodePreviewImage < ApplicationRecord
     Digest::SHA256.hexdigest(url)
   end
 
+  # as css writes it, e.g. "16/9"
+  def aspect_ratio
+    return unless width.to_i.positive? && height.to_i.positive?
+
+    divisor = width.gcd(height)
+    "#{width / divisor}/#{height / divisor}"
+  end
+
   def destination_path
     "#{episode.path}/#{image_path}"
   end
@@ -36,7 +44,7 @@ class EpisodePreviewImage < ApplicationRecord
     "Preview image for #{episode&.title}"
   end
 
-  # The pipeline sets a processed image on the episode's videos
+  # The pipeline writes a processed image to feeds, and sets it on the episode's videos
   def publish!
     podcast&.publish! if status_complete? && status_previously_changed?
   end

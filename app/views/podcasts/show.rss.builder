@@ -185,6 +185,11 @@ xml.rss "xmlns:atom" => "http://www.w3.org/2005/Atom",
             xml.itunes :image, href: @itunes_image.url
           end
 
+          # shown for the episode's video before it plays
+          if ep.video_media? && (poster = ep.ready_preview_image)
+            xml.podcast :image, {href: poster.url, purpose: "poster", width: poster.width, height: poster.height, "aspect-ratio": poster.aspect_ratio}.compact
+          end
+
           xml.itunes(:isClosedCaptioned, "Yes") if ep.is_closed_captioned
 
           if ep.media?

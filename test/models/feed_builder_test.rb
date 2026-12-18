@@ -142,6 +142,37 @@ describe FeedBuilder do
     end
   end
 
+  describe "a video's preview image" do
+    let(:video) { create(:hls_video_episode, podcast: podcast, published_at: 1.hour.ago) }
+
+    def posters(xml)
+      Nokogiri::XML(xml).xpath("//item/podcast:image").map { |image| image.attributes.transform_values(&:value) }
+    end
+
+    it "is written to the episode's item as its poster" do
+      image = create(:episode_preview_image, episode: video)
+      feed.set_default_episodes
+
+      expected = {"href" => image.url, "purpose" => "poster", "width" => "1280", "height" => "720", "aspect-ratio" => "16/9"}
+      assert_equal [expected], posters(rss)
+    end
+
+    it "is not written until it is processed" do
+      create(:episode_preview_image, episode: video, status: "processing")
+      feed.set_default_episodes
+
+      assert_empty posters(rss)
+    end
+
+    it "is not written for an episode without a video" do
+      create(:episode_preview_image, episode: episode)
+      create(:episode_image, episode: video)
+      feed.set_default_episodes
+
+      assert_empty posters(rss)
+    end
+  end
+
   it "displays correct episode titles" do
     feed.set_default_episodes
     rss_feed.css("item").each_with_index do |node, _i|

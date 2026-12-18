@@ -47,6 +47,19 @@ describe EpisodePreviewImage do
     assert image.valid?
   end
 
+  it "has its aspect ratio as css writes one" do
+    assert_equal "16/9", image.aspect_ratio
+
+    image.assign_attributes(width: 1000, height: 1000)
+    assert_equal "1/1", image.aspect_ratio
+
+    image.assign_attributes(width: 1281, height: 720)
+    assert_equal "427/240", image.aspect_ratio
+
+    image.assign_attributes(width: nil, height: nil)
+    assert_nil image.aspect_ratio
+  end
+
   it "changes digest with the image" do
     other = build(:episode_preview_image, episode: episode, original_url: "test/fixtures/other.png")
 
