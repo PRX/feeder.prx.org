@@ -576,5 +576,57 @@ module Apple
         assert_equal :expired, status(ep)
       end
     end
+
+    describe "heartbeats" do
+      it "beats across episodes throttled to the heartbeat interval" do
+        ep1 = hls_episode("https://dovetail.test/ep1.m3u8")
+        ep2 = hls_episode("https://dovetail.test/ep2.m3u8")
+        stub_apple_episodes([])
+        stub_staged_assets([])
+        stub_request(:post, "#{api_base}/stagedAlternateAssets").to_return { |req|
+          attrs = JSON.parse(req.body).dig("data", "attributes")
+          travel PublishingHeartbeat::HEARTBEAT_INTERVAL + 1.second
+          {status: 201, body: {data: staged_json(attrs["guid"], attrs["alternateAssetContentUrl"])}.to_json}
+        }
+
+        beats = 0
+        HlsAlternateAssetPublisher.publish!(
+          show_feed_binding: show_feed_binding,
+          episodes: [ep1, ep2],
+          heartbeat: -> { beats += 1 }
+        )
+
+        assert_equal 3, beats
+        assert mirror(ep1).staged?
+        assert mirror(ep2).staged?
+      end
+
+      it "stops publishing remaining episodes once ownership is lost without recording an error" do
+        ep1 = hls_episode("https://dovetail.test/ep1.m3u8")
+        ep2 = hls_episode("https://dovetail.test/ep2.m3u8")
+        stub_apple_episodes([])
+        stub_staged_assets([])
+        posted = []
+        stub_request(:post, "#{api_base}/stagedAlternateAssets").to_return { |req|
+          attrs = JSON.parse(req.body).dig("data", "attributes")
+          posted << attrs["guid"]
+          travel PublishingHeartbeat::HEARTBEAT_INTERVAL + 1.second
+          {status: 201, body: {data: staged_json(attrs["guid"], attrs["alternateAssetContentUrl"])}.to_json}
+        }
+
+        heartbeat = -> { raise PublishingPipelineState::LostOwnershipError unless posted.empty? }
+        assert_raises(PublishingPipelineState::LostOwnershipError) do
+          HlsAlternateAssetPublisher.publish!(
+            show_feed_binding: show_feed_binding,
+            episodes: [ep1, ep2],
+            heartbeat: heartbeat
+          )
+        end
+
+        assert_equal [ep1.item_guid], posted
+        assert_nil mirror(ep1)
+        assert_nil mirror(ep2)
+      end
+    end
   end
 end
