@@ -1,5 +1,5 @@
 FactoryBot.define do
-  factory :youtube_thumbnail, class: Youtube::Thumbnail do
+  factory :episode_preview_image, class: EpisodePreviewImage do
     episode
     original_url { "test/fixtures/image.png" }
     width { 1280 }

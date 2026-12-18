@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000008) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -145,6 +145,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
     t.string "status"
     t.string "type"
     t.datetime "updated_at", null: false
+  end
+
+  create_table "episode_preview_images", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "deleted_at"
+    t.bigint "episode_id", null: false
+    t.string "format"
+    t.string "guid"
+    t.integer "height"
+    t.string "original_url"
+    t.datetime "replaced_at"
+    t.integer "size"
+    t.integer "status"
+    t.datetime "updated_at", null: false
+    t.string "url"
+    t.integer "width"
+    t.index ["episode_id"], name: "index_episode_preview_images_on_episode_id"
+    t.index ["guid"], name: "index_episode_preview_images_on_guid", unique: true
   end
 
   create_table "episodes", id: :serial, force: :cascade do |t|
@@ -687,24 +705,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
     t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
   end
 
-  create_table "youtube_thumbnails", force: :cascade do |t|
-    t.datetime "created_at", null: false
-    t.datetime "deleted_at"
-    t.bigint "episode_id", null: false
-    t.string "format"
-    t.string "guid"
-    t.integer "height"
-    t.string "original_url"
-    t.datetime "replaced_at"
-    t.integer "size"
-    t.integer "status"
-    t.datetime "updated_at", null: false
-    t.string "url"
-    t.integer "width"
-    t.index ["episode_id"], name: "index_youtube_thumbnails_on_episode_id"
-    t.index ["guid"], name: "index_youtube_thumbnails_on_guid", unique: true
-  end
-
   create_table "youtube_videos", force: :cascade do |t|
     t.datetime "archived_at"
     t.bigint "bytes_uploaded", default: 0, null: false
@@ -744,6 +744,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
   add_foreign_key "apple_hls_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_show_feed_bindings", "feeds"
   add_foreign_key "episode_imports", "podcast_imports"
+  add_foreign_key "episode_preview_images", "episodes"
   add_foreign_key "feed_images", "feeds"
   add_foreign_key "feed_tokens", "feeds"
   add_foreign_key "feeds", "podcasts"
@@ -763,7 +764,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000007) do
   add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
   add_foreign_key "youtube_configs", "feeds"
   add_foreign_key "youtube_episode_configs", "episodes"
-  add_foreign_key "youtube_thumbnails", "episodes"
   add_foreign_key "youtube_videos", "episodes"
   add_foreign_key "youtube_videos", "feeds", on_delete: :nullify
   add_foreign_key "youtube_videos", "youtube_credentials", column: "credential_id", on_delete: :nullify

@@ -1,0 +1,2 @@
+class EpisodePreviewImagePolicy < EpisodeImagePolicy
+end

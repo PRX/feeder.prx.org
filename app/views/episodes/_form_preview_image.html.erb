@@ -1,7 +1,7 @@
-<%= turbo_frame_tag "episode-form-youtube-thumbnail", data: {controller: "morphdom"} do %>
-  <% episode.youtube_thumbnails.build if episode.youtube_thumbnails.empty? %>
+<%= turbo_frame_tag "episode-form-preview-image", data: {controller: "morphdom"} do %>
+  <% episode.preview_images.build if episode.preview_images.empty? %>
 
-  <%= form.fields_for :youtube_thumbnails, include_id: false do |fields| %>
+  <%= form.fields_for :preview_images, include_id: false do |fields| %>
     <% path = episode_destroy_image_path(episode, fields) %>
     <% rpath = episode_retry_image_path(episode, fields) %>
 

@@ -206,7 +206,7 @@ module Youtube
     # The preview image uploaded for the episode, once it is processed.
     # With none, YouTube picks a frame of the video.
     def thumbnail
-      feeder_episode.ready_youtube_thumbnail
+      feeder_episode.ready_preview_image
     end
 
     def thumbnail_digest

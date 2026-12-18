@@ -75,7 +75,7 @@ module EpisodesHelper
 
   # Whether the episode has details of its own to give YouTube
   def episode_youtube_settings?(episode)
-    episode.persisted? && youtube_ui_enabled?(episode.podcast_id) && episode.youtube_candidate? &&
+    episode.persisted? && youtube_ui_enabled?(episode.podcast_id) && episode.video_media? &&
       episode.podcast.feeds.joins(:youtube_config).exists?
   end
 

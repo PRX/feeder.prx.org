@@ -455,7 +455,7 @@ describe Youtube::Episode do
 
     it "has a thumbnail to set once the episode's is processed" do
       video = create_video
-      thumbnail = create(:youtube_thumbnail, episode: feeder_episode, status: "processing")
+      thumbnail = create(:episode_preview_image, episode: feeder_episode, status: "processing")
       assert_empty episode.work
 
       thumbnail.update!(status: "complete")
@@ -475,7 +475,7 @@ describe Youtube::Episode do
     end
 
     it "has no thumbnail to set once the episode's is deleted" do
-      thumbnail = create(:youtube_thumbnail, episode: feeder_episode)
+      thumbnail = create(:episode_preview_image, episode: feeder_episode)
       create_video(thumbnail_digest: thumbnail.digest)
       thumbnail.destroy
 
@@ -484,7 +484,7 @@ describe Youtube::Episode do
     end
 
     it "has a thumbnail to set ahead of going live" do
-      create(:youtube_thumbnail, episode: feeder_episode)
+      create(:episode_preview_image, episode: feeder_episode)
       create_video(status: :ready)
 
       assert_equal %i[thumbnail go_live], episode.work
@@ -492,14 +492,14 @@ describe Youtube::Episode do
 
     it "has a thumbnail to set on a video uploaded ahead of its release" do
       feeder_episode.update!(published_at: 1.day.from_now)
-      create(:youtube_thumbnail, episode: feeder_episode)
+      create(:episode_preview_image, episode: feeder_episode)
       create_video(status: :ready)
 
       assert_equal [:thumbnail], episode.work
     end
 
     it "has no thumbnail to set on a video that left the feed" do
-      create(:youtube_thumbnail, episode: feeder_episode)
+      create(:episode_preview_image, episode: feeder_episode)
       create_video
       feeder_episode.update!(published_at: nil)
 

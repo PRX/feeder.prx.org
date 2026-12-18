@@ -475,8 +475,8 @@ describe Youtube::Publisher do
     let(:thumbnails_url) { "https://youtube.googleapis.com/upload/youtube/v3/thumbnails/set" }
     let(:session_url) { "https://youtube.googleapis.com/upload/session-1" }
     let(:s3) { Aws::S3::Client.new(stub_responses: true) }
-    let(:thumbnail) { create(:youtube_thumbnail, episode: episode) }
-    let(:wanted) { episode.reload.ready_youtube_thumbnail.digest }
+    let(:thumbnail) { create(:episode_preview_image, episode: episode) }
+    let(:wanted) { episode.reload.ready_preview_image.digest }
 
     before do
       s3.stub_responses(:get_object, body: "the image")
@@ -546,7 +546,7 @@ describe Youtube::Publisher do
 
     it "sets a thumbnail that replaces the last" do
       video = create_video(thumbnail_digest: wanted)
-      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png", format: "jpeg")
+      create(:episode_preview_image, episode: episode, original_url: "test/fixtures/other.png", format: "jpeg")
       set = stub_thumbnail(video, content_type: "image/jpeg")
 
       publish!
@@ -610,7 +610,7 @@ describe Youtube::Publisher do
 
     it "tries an image youtube refused again once it is changed" do
       video = create_video(thumbnail_digest: wanted, thumbnail_error: "YouTube could not use this image as a thumbnail.")
-      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
+      create(:episode_preview_image, episode: episode, original_url: "test/fixtures/other.png")
       set = stub_thumbnail(video)
 
       publish!

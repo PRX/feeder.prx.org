@@ -260,14 +260,14 @@ describe Youtube::EpisodeStatus do
     end
 
     it "says why a thumbnail was not set, until it is changed" do
-      thumbnail = create(:youtube_thumbnail, episode: episode)
+      thumbnail = create(:episode_preview_image, episode: episode)
       video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
       assert_nil status.thumbnail_error
 
       video.update!(thumbnail_digest: thumbnail.digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
       assert_equal "YouTube could not use this image as a thumbnail.", status.thumbnail_error
 
-      create(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
+      create(:episode_preview_image, episode: episode, original_url: "test/fixtures/other.png")
       assert_nil status.thumbnail_error
     end
 

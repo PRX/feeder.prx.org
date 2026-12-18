@@ -31,7 +31,7 @@ module Youtube
     end
 
     def shown?
-      video.present? || (config.publish_enabled? && episode.youtube_candidate? && episode.feeds.include?(feed))
+      video.present? || (config.publish_enabled? && episode.video_media? && episode.feeds.include?(feed))
     end
 
     def status

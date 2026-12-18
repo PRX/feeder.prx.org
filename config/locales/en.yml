@@ -377,7 +377,7 @@ en:
               blank: must be chosen before publishing
             on_unpublish:
               blank: must be chosen before publishing
-        youtube/thumbnail:
+        episode_preview_image:
           attributes:
             format:
               inclusion: must be a jpeg or png
@@ -1303,7 +1303,7 @@ en:
       processing: There was a problem processing your image
     help:
       episode_image: Provide an image for your episode, if desired. Image dimensions must be square.
-      youtube_thumbnail: Provide an image to show for this episode's video before it plays, if desired. It must be a JPEG or PNG at least 640 pixels wide. On YouTube it is the video's thumbnail, where 16:9 is recommended. Without one YouTube uses a frame of the video, and deleting one here leaves it in place on YouTube.
+      episode_preview_image: Provide an image to show for this episode's video before it plays, if desired. It must be a JPEG or PNG at least 640 pixels wide, in the same aspect ratio as the video. On YouTube it is the video's thumbnail, where 16:9 is recommended. Without one YouTube uses a frame of the video, and deleting one here leaves it in place on YouTube.
       feed_image: Optionally provide an alternate image to use for smaller display purposes.
       itunes_image: This image will be used as the cover image for this series. Image dimensions must be square.
     label:
@@ -1322,7 +1322,7 @@ en:
       still_processing: *still_processing
     title:
       episode_image: Cover Image
-      youtube_thumbnail: Preview Image
+      episode_preview_image: Preview Image
       feed_image: Thumbnail Image
       itunes_image: Cover Image
   imports:
