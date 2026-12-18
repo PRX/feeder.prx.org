@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -687,9 +687,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
     t.integer "error_count", default: 0, null: false
     t.string "failure_reason"
     t.bigint "feed_id"
+    t.datetime "heartbeat_at"
+    t.string "job_id"
     t.text "last_error"
-    t.string "lock_token"
-    t.datetime "locked_until"
     t.string "metadata_digest"
     t.string "playlist_item_id"
     t.datetime "published_at"

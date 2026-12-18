@@ -208,6 +208,19 @@ describe Youtube::Publisher do
       assert_equal [stalled.id, waited.id].sort, queued.sort
       refute_includes queued, fresh.id
     end
+
+    it "queues an upload again once its job has stopped beating" do
+      dead = create_video(video_id: nil, status: "uploading")
+      owned = create_video(create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago), video_id: nil, status: "uploading")
+      stale = Youtube::Video::HEARTBEAT_STALE_AFTER.ago - 1.minute
+      dead.update_columns(job_id: "job-1", heartbeat_at: stale, updated_at: stale)
+      owned.update_columns(job_id: "job-2", heartbeat_at: 3.minutes.ago, updated_at: 3.minutes.ago)
+
+      publisher.publish!
+
+      assert_enqueued_with(job: Youtube::UploadVideoJob, args: [dead])
+      assert_enqueued_jobs 1, only: Youtube::UploadVideoJob
+    end
   end
 
   describe "processing" do

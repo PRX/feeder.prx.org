@@ -106,55 +106,82 @@ describe Youtube::Video do
     end
   end
 
-  describe "the lease" do
-    it "is held by one worker at a time" do
+  describe "ownership" do
+    let(:stale) { Youtube::Video::HEARTBEAT_STALE_AFTER + 1.minute }
+
+    it "is one job's at a time" do
       other = Youtube::Video.find(video.id)
 
-      assert video.claim_lease
-      refute other.claim_lease
-      assert_equal 1, Youtube::Video.leased.count
+      assert video.claim("job-1")
+      refute other.claim("job-2")
+      assert_equal "job-1", video.job_id
+      assert_equal 1, Youtube::Video.owned.count
 
-      video.release_lease
+      video.release
 
-      assert_nil video.lock_token
-      assert_equal 0, Youtube::Video.leased.count
-      assert other.claim_lease
+      assert_nil video.job_id
+      assert_nil video.reload.heartbeat_at
+      assert_equal 0, Youtube::Video.owned.count
+      assert other.claim("job-2")
     end
 
-    it "can be taken once it has expired" do
-      other = Youtube::Video.find(video.id)
-      assert video.claim_lease
+    it "is not taken by a second delivery of the job that has it" do
+      assert video.claim("job-1")
 
-      travel Youtube::Video::LEASE + 1.minute do
-        assert other.claim_lease
+      refute Youtube::Video.find(video.id).claim("job-1")
+    end
+
+    it "can be taken once the heartbeat is stale" do
+      other = Youtube::Video.find(video.id)
+      assert video.claim("job-1")
+
+      travel stale do
+        assert_equal 0, Youtube::Video.owned.count
+        assert other.claim("job-2")
       end
     end
 
     it "is kept by reporting progress" do
-      assert video.claim_lease
+      assert video.claim("job-1")
 
       travel 8.minutes do
-        assert video.record_progress(1024)
+        video.record_progress(1024)
       end
 
       travel 12.minutes do
-        refute Youtube::Video.find(video.id).claim_lease
+        refute Youtube::Video.find(video.id).claim("job-2")
       end
       assert_equal 1024, video.reload.bytes_uploaded
     end
 
-    it "tells a worker that lost it to stop" do
+    it "tells a job that lost it to stop" do
       other = Youtube::Video.find(video.id)
-      assert video.claim_lease
+      assert video.claim("job-1")
 
-      travel Youtube::Video::LEASE + 1.minute do
-        assert other.claim_lease
-        refute video.record_progress(2048)
+      travel stale do
+        assert other.claim("job-2")
+        assert_raises(Youtube::Video::LostOwnershipError) { video.record_progress(2048) }
 
-        video.release_lease
-        assert_equal other.lock_token, Youtube::Video.find(video.id).lock_token
+        video.release
+        assert_equal "job-2", Youtube::Video.find(video.id).job_id
       end
       assert_equal 0, video.reload.bytes_uploaded
+    end
+
+    it "tells apart two deliveries of the same job" do
+      other = Youtube::Video.find(video.id)
+      assert video.claim("job-1")
+
+      travel stale do
+        assert other.claim("job-1")
+        assert_raises(Youtube::Video::LostOwnershipError) { video.heartbeat! }
+
+        other.heartbeat!
+      end
+    end
+
+    it "is not a job's that never claimed it" do
+      assert_raises(Youtube::Video::LostOwnershipError) { video.heartbeat! }
     end
   end
 
@@ -241,13 +268,13 @@ describe Youtube::Video do
     end
   end
 
-  it "knows when a worker holds its lease" do
-    refute video.leased?
+  it "knows when a live job owns it" do
+    refute video.owned?
 
-    video.update!(locked_until: 1.minute.from_now)
-    assert video.leased?
+    video.update!(heartbeat_at: 1.minute.ago)
+    assert video.owned?
 
-    video.update!(locked_until: 1.minute.ago)
-    refute video.leased?
+    video.update!(heartbeat_at: Youtube::Video::HEARTBEAT_STALE_AFTER.ago - 1.minute)
+    refute video.owned?
   end
 end

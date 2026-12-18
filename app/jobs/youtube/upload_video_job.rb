@@ -13,22 +13,35 @@ module Youtube
     # A channel that reached its own daily limit isn't tried again for a while
     CHANNEL_LIMIT_WAIT = 6.hours
     SESSION_EXPIRED_WAIT = 1.minute
+    # What stops an upload and is recorded on its video
+    RECORDED = [
+      Youtube::ResumableUpload::SessionExpired,
+      Youtube::ApiError,
+      Youtube::Credential::RevokedError,
+      Youtube::Oauth::Error,
+      Faraday::Error,
+      Aws::S3::Errors::ServiceError,
+      Seahorse::Client::NetworkingError
+    ].freeze
 
     def self.max_uploads
       ENV.fetch("YOUTUBE_MAX_UPLOADS", 2).to_i
     end
 
     def perform(video)
-      return unless ready?(video) && video.claim_lease
+      return unless ready?(video) && video.claim(job_id)
 
       unfinished =
         begin
           upload(video)
         ensure
-          video.release_lease
+          video.release
         end
 
       self.class.perform_later(video) if unfinished
+    rescue Youtube::Video::LostOwnershipError => e
+      # Another job has the upload; stop without writing state
+      Rails.logger.warn("Aborting Youtube::UploadVideoJob, lost ownership of the video", {youtube_video_id: video.id, error: e.message})
     end
 
     private
@@ -38,7 +51,7 @@ module Youtube
       return false unless video.credential && video.feed&.publish_youtube?
       return false if wait_for_quota?(video)
 
-      Youtube::Video.leased.count < self.class.max_uploads
+      Youtube::Video.owned.count < self.class.max_uploads
     end
 
     # Only a new upload uses quota, not the rest of one already started
@@ -54,25 +67,29 @@ module Youtube
     def upload(video)
       return false unless prepare(video)
 
-      !Youtube::ResumableUpload.new(video, s3_client: s3_client).run(deadline: TIME_BOX.from_now)
-    rescue Youtube::ResumableUpload::LeaseLost
+      heartbeat = -> { video.heartbeat! }
+      !Youtube::ResumableUpload.new(video, s3_client: s3_client, heartbeat: heartbeat).run(deadline: TIME_BOX.from_now)
+    rescue *RECORDED => error
+      # Raises if the video is no longer this job's, so nothing is recorded
+      video.heartbeat!
+      record_error(video, error)
       false
-    rescue Youtube::ResumableUpload::SessionExpired
-      video.update!(upload_session_uri: nil, bytes_uploaded: 0)
-      video.retry_later!(I18n.t("youtube.videos.errors.session_expired"), wait: SESSION_EXPIRED_WAIT)
-      false
-    rescue Youtube::ApiError => error
-      record_api_error(video, error)
-      false
-    rescue Youtube::Credential::RevokedError
-      video.update!(last_error: I18n.t("youtube.videos.errors.revoked"))
-      false
-    rescue Aws::S3::Errors::NotFound, Aws::S3::Errors::NoSuchKey
-      video.fail!("sourceMissing", I18n.t("youtube.videos.errors.source_missing"))
-      false
-    rescue Youtube::Oauth::Error, Faraday::Error, Aws::S3::Errors::ServiceError, Seahorse::Client::NetworkingError => error
-      video.retry_later!(error.message)
-      false
+    end
+
+    def record_error(video, error)
+      case error
+      when Youtube::ResumableUpload::SessionExpired
+        video.update!(upload_session_uri: nil, bytes_uploaded: 0)
+        video.retry_later!(I18n.t("youtube.videos.errors.session_expired"), wait: SESSION_EXPIRED_WAIT)
+      when Youtube::ApiError
+        record_api_error(video, error)
+      when Youtube::Credential::RevokedError
+        video.update!(last_error: I18n.t("youtube.videos.errors.revoked"))
+      when Aws::S3::Errors::NotFound, Aws::S3::Errors::NoSuchKey
+        video.fail!("sourceMissing", I18n.t("youtube.videos.errors.source_missing"))
+      else
+        video.retry_later!(error.message)
+      end
     end
 
     # Checks made before YouTube is sent anything. False when the video

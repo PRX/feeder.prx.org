@@ -7,9 +7,14 @@ module Youtube
   # the sync log (see Youtube::Episode). A replaced video keeps its row,
   # superseded by the one that replaced it.
   class Video < ApplicationRecord
-    # How long a worker holds a video without reporting progress
-    LEASE = 10.minutes
+    # How long an upload can go without a heartbeat before its job is taken
+    # for dead, as for a pipeline
+    HEARTBEAT_STALE_AFTER = PublishingPipelineState::HEARTBEAT_STALE_AFTER
     MAX_RETRY_WAIT = 6.hours
+
+    # Raised when another job took the upload over; the job must stop
+    # without writing any more state.
+    class LostOwnershipError < StandardError; end
 
     belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_videos
     belongs_to :feed, -> { with_deleted }, class_name: "::Feed", optional: true
@@ -23,7 +28,8 @@ module Youtube
     scope :replaced, -> { where.not(superseded_at: nil) }
     # Replaced videos that may still be up on YouTube
     scope :showing, -> { replaced.where(archived_at: nil).where.not(video_id: nil) }
-    scope :leased, -> { where("youtube_videos.locked_until > ?", Time.current) }
+    # Being uploaded by a job that is still alive
+    scope :owned, -> { where("youtube_videos.heartbeat_at > ?", HEARTBEAT_STALE_AFTER.ago) }
 
     attr_writer :youtube_episode
 
@@ -72,8 +78,8 @@ module Youtube
       retry_after.present? && retry_after.future?
     end
 
-    def leased?
-      locked_until.present? && locked_until.future?
+    def owned?
+      heartbeat_at.present? && heartbeat_at > HEARTBEAT_STALE_AFTER.ago
     end
 
     # The file it is an upload of, while that is still the episode's
@@ -116,33 +122,38 @@ module Youtube
       removed
     end
 
-    # One worker uploads a video at a time. A second delivery of the same
-    # job finds the lease taken.
-    def claim_lease
-      token = SecureRandom.hex(16)
+    # One job uploads a video at a time. A second delivery of the job, or a
+    # second job for the video, finds it owned. A dead job's video can be
+    # taken once its heartbeat is stale.
+    def claim(job_id)
       claimed = self.class.where(id: id)
-        .where("locked_until IS NULL OR locked_until < ?", Time.current)
-        .update_all(lock_token: token, locked_until: LEASE.from_now)
+        .where("heartbeat_at IS NULL OR heartbeat_at < ?", HEARTBEAT_STALE_AFTER.ago)
+        .update_all(job_id: job_id, heartbeat_at: heartbeat_time)
       reload if claimed == 1
-      claimed == 1 && lock_token == token
+      claimed == 1
     end
 
-    # Save how far the upload is and keep the lease. False once another
-    # worker holds it.
+    # Worker liveness, with anything else to save. Raises once another job
+    # owns the video, so a job that lost it writes nothing.
+    def heartbeat!(attributes = {})
+      stamped = attributes.merge(heartbeat_at: heartbeat_time)
+      held = job_id.present? ? as_owner.update_all(stamped.merge(updated_at: stamped[:heartbeat_at])) : 0
+      raise LostOwnershipError, "Youtube::Video #{id} is not owned by job #{job_id.inspect}" unless held == 1
+
+      assign_attributes(stamped)
+      clear_attribute_changes(stamped.keys)
+    end
+
     def record_progress(bytes)
-      held = self.class.where(id: id, lock_token: lock_token)
-        .update_all(bytes_uploaded: bytes, locked_until: LEASE.from_now, updated_at: Time.current)
-      self.bytes_uploaded = bytes if held == 1
-      clear_attribute_changes(%i[bytes_uploaded])
-      held == 1
+      heartbeat!(bytes_uploaded: bytes)
     end
 
-    def release_lease
-      return if lock_token.blank? || destroyed?
+    def release
+      return if job_id.blank? || destroyed?
 
-      self.class.where(id: id, lock_token: lock_token).update_all(lock_token: nil, locked_until: nil)
-      assign_attributes(lock_token: nil, locked_until: nil)
-      clear_attribute_changes(%i[lock_token locked_until])
+      as_owner.update_all(job_id: nil, heartbeat_at: nil)
+      assign_attributes(job_id: nil, heartbeat_at: nil)
+      clear_attribute_changes(%i[job_id heartbeat_at])
     end
 
     # Try again later, waiting longer after each failure
@@ -155,6 +166,19 @@ module Youtube
     # Stop the upload, for a reason that a retry won't fix
     def fail!(reason, message)
       update!(failure_reason: reason, last_error: message, retry_after: nil, upload_session_uri: nil)
+    end
+
+    private
+
+    # The row as this job last stamped it. Matching the heartbeat too tells
+    # apart two deliveries of the same job.
+    def as_owner
+      self.class.where(id: id, job_id: job_id, heartbeat_at: heartbeat_at)
+    end
+
+    # To the precision the column keeps, so it can be matched again
+    def heartbeat_time
+      Time.current.floor(6)
     end
   end
 end

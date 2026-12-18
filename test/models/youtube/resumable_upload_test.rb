@@ -10,6 +10,7 @@ describe Youtube::ResumableUpload do
   let(:session_uri) { "https://youtube.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=abc" }
   let(:upload) { Youtube::ResumableUpload.new(video, s3_client: s3, chunk_size: 4) }
   let(:resource) { {id: "vid123", status: {uploadStatus: "uploaded", privacyStatus: "public"}} }
+  let(:stale) { Youtube::Video::HEARTBEAT_STALE_AFTER.from_now + 1.minute }
 
   before do
     create(:youtube_channel_feed_binding, feed: feed, credential: credential)
@@ -19,6 +20,8 @@ describe Youtube::ResumableUpload do
       first, last = context.params[:range].scan(/\d+/).map(&:to_i)
       {body: data[first..last]}
     })
+    # an upload is run by the job that owns the video
+    video.claim("job-1")
   end
 
   def stub_start(status: 200, body: "", &block)
@@ -178,16 +181,36 @@ describe Youtube::ResumableUpload do
       assert_raises(Youtube::ResumableUpload::SessionExpired) { upload.run(deadline: 1.minute.from_now) }
     end
 
-    it "stops when another worker holds the lease" do
+    it "stops when another job has taken the video over" do
       stub_chunk("*", received: 3)
       stub_chunk("4-7", received: 7)
-      assert video.claim_lease
 
-      travel_to Youtube::Video::LEASE.from_now + 1.minute do
-        assert Youtube::Video.find(video.id).claim_lease
-        assert_raises(Youtube::ResumableUpload::LeaseLost) { upload.run(deadline: 1.minute.from_now) }
+      travel_to stale do
+        assert Youtube::Video.find(video.id).claim("job-2")
+        assert_raises(Youtube::Video::LostOwnershipError) { upload.run(deadline: 1.minute.from_now) }
       end
       assert_equal 4, video.reload.bytes_uploaded
+    end
+
+    it "leaves a finished upload to the job that took the video over" do
+      stub_chunk("*", status: 200)
+
+      travel_to stale do
+        assert Youtube::Video.find(video.id).claim("job-2")
+        assert_raises(Youtube::Video::LostOwnershipError) { upload.run(deadline: 1.minute.from_now) }
+      end
+      assert_nil video.reload.video_id
+      refute facade.delivery_status.uploaded?
+    end
+
+    it "beats the heartbeat it is given before sending anything" do
+      upload = Youtube::ResumableUpload.new(video, s3_client: s3, chunk_size: 4, heartbeat: -> { video.heartbeat! })
+
+      travel_to stale do
+        assert Youtube::Video.find(video.id).claim("job-2")
+        assert_raises(Youtube::Video::LostOwnershipError) { upload.run(deadline: 1.minute.from_now) }
+      end
+      assert_not_requested :put, session_uri
     end
 
     it "asks again when youtube finishes without returning the video" do

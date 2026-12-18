@@ -47,6 +47,14 @@ describe Youtube::UploadVideoJob do
     stub_request(:put, session_uri).to_return(status: 201, body: resource.to_json)
   end
 
+  # Stands in for the upload. Its methods are wrapped for the heartbeat,
+  # and stub_any_instance does not put a wrapped method back.
+  def stub_upload(run, &block)
+    upload = Object.new
+    upload.define_singleton_method(:run) { |deadline:| run.respond_to?(:call) ? run.call : run }
+    Youtube::ResumableUpload.stub(:new, upload, &block)
+  end
+
   def assert_no_upload
     assert_not_requested :post, upload_url, query: hash_including({})
     assert_not_requested :put, session_uri
@@ -62,40 +70,65 @@ describe Youtube::UploadVideoJob do
     assert_requested finish
     assert_equal :processing, state
     assert_equal "vid123", video.video_id
-    assert_nil video.lock_token
-    assert_nil video.locked_until
+    assert_nil video.job_id
+    assert_nil video.heartbeat_at
     assert_no_enqueued_jobs only: Youtube::UploadVideoJob
   end
 
   it "carries on in another run when its time is up" do
-    Youtube::ResumableUpload.stub_any_instance(:run, false) do
-      perform
-    end
+    stub_upload(false) { perform }
 
     assert_enqueued_with(job: Youtube::UploadVideoJob, args: [video])
-    assert_nil video.reload.lock_token
+    assert_nil video.reload.job_id
   end
 
-  it "leaves the video to the worker that holds it" do
-    assert Youtube::Video.find(video.id).claim_lease
+  it "leaves the video to the job that owns it" do
+    assert Youtube::Video.find(video.id).claim("other-job")
 
     perform
 
     assert_no_upload
     assert_equal :pending, state
-    refute_nil video.lock_token
+    assert_equal "other-job", video.job_id
+  end
+
+  it "takes over a video whose job stopped beating" do
+    assert Youtube::Video.find(video.id).claim("other-job")
+    stub_start
+    stub_finish
+
+    travel_to Youtube::Video::HEARTBEAT_STALE_AFTER.from_now + 1.minute do
+      perform
+    end
+
+    assert_equal :processing, state
+    assert_nil video.job_id
+  end
+
+  it "records nothing once another job has taken the video over" do
+    taken_over = lambda do
+      Youtube::Video.where(id: video.id).update_all(job_id: "other-job", heartbeat_at: Time.current)
+      raise Youtube::ApiError.new("Backend Error", status: 503)
+    end
+
+    stub_upload(taken_over) { perform }
+
+    assert_equal "other-job", video.reload.job_id
+    assert_nil video.last_error
+    assert_equal 0, video.error_count
+    assert_no_enqueued_jobs only: Youtube::UploadVideoJob
   end
 
   it "uploads a limited number of videos at once" do
     other = create(:youtube_video)
-    assert other.claim_lease
+    assert other.claim("other-job")
 
     Youtube::UploadVideoJob.stub(:max_uploads, 1) do
       perform
     end
 
     assert_no_upload
-    assert_nil video.reload.lock_token
+    assert_nil video.reload.job_id
   end
 
   it "does nothing once the video has uploaded" do
@@ -141,7 +174,7 @@ describe Youtube::UploadVideoJob do
     assert credential.reload.revoked?
     assert_equal :pending, state
     assert_equal "The YouTube channel needs reconnecting.", video.last_error
-    assert_nil video.lock_token
+    assert_nil video.job_id
   end
 
   it "abandons a video whose episode has a new file" do

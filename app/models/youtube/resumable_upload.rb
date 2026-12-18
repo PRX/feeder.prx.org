@@ -5,6 +5,8 @@ module Youtube
   # upload protocol. The session and the bytes sent are saved on the video, so
   # another worker can carry on where this one stopped.
   class ResumableUpload
+    include PublishingHeartbeat
+
     UPLOAD_URL = "https://youtube.googleapis.com/upload/youtube/v3/videos"
     PARTS = "snippet,status,paidProductPlacementDetails"
     # Google requires a multiple of 256 KB for every chunk but the last
@@ -13,16 +15,14 @@ module Youtube
     # The session is gone, and the upload has to start again
     class SessionExpired < StandardError; end
 
-    # Another worker took over the upload
-    class LeaseLost < StandardError; end
-
     attr_reader :video, :source, :s3_client, :chunk_size
 
-    def initialize(video, s3_client:, chunk_size: CHUNK_SIZE)
+    def initialize(video, s3_client:, chunk_size: CHUNK_SIZE, heartbeat: nil)
       @video = video
       @source = video.source
       @s3_client = s3_client
       @chunk_size = chunk_size
+      @heartbeat = heartbeat
     end
 
     # Upload until YouTube has the whole file or the deadline passes. True
@@ -36,7 +36,7 @@ module Youtube
         raise Youtube::ApiError.new("YouTube did not take any of the upload", status: 503) if sent && sent <= offset
 
         offset = sent
-        raise LeaseLost unless offset.nil? || video.record_progress(offset)
+        video.record_progress(offset) if offset
       end
 
       offset.nil?
@@ -106,6 +106,8 @@ module Youtube
 
       # the video's id goes on the sync log, and YouTube now processes it
       video.transaction do
+        # holds the row, so the video can't be taken over part way
+        video.heartbeat!
         video.update!(
           video_id: resource["id"],
           upload_session_uri: nil,
@@ -147,5 +149,7 @@ module Youtube
         builder.adapter Faraday.default_adapter
       end
     end
+
+    heartbeat_around_all_methods
   end
 end

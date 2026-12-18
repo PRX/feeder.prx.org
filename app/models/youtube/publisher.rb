@@ -208,7 +208,7 @@ module Youtube
     # Uploads whose job was lost, or whose wait is over
     def enqueue_stalled_uploads
       stalled = videos.select do |video|
-        video.uploadable? && !video.waiting? && !video.leased? && video.updated_at < STALLED_AFTER.ago
+        video.uploadable? && !video.waiting? && !video.owned? && video.updated_at < STALLED_AFTER.ago
       end
 
       stalled.first(Youtube::UploadVideoJob.max_uploads * 2).each { |video| Youtube::UploadVideoJob.perform_later(video) }

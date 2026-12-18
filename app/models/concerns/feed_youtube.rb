@@ -71,7 +71,7 @@ module FeedYoutube
   # The pipeline's part is to find the videos with work left, from feeder's
   # own records. The work is YouTube's to take its time over, so it runs in
   # its own job, and the pipeline comes back to see how it went.
-  def publish_integration!(integration, **options)
+  def publish_integration!(integration, heartbeat: nil)
     return super unless integration == :youtube
     return unless publish_integration?(integration)
 
