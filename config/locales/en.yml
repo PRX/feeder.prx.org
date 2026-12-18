@@ -449,9 +449,9 @@ en:
         made_for_kids: Made for Kids
         paid_product_placement: Paid Promotion
         declarations:
-          inherit: Use the podcast's setting (%{podcast_value})
+          inherit: "%{podcast_value} (Inherited)"
         explicit_options:
-          inherit: Use the podcast's setting (%{podcast_value})
+          inherit: "%{podcast_value} (Inherited)"
           false: Clean
           true: Explicit
         item_guid: GUID
@@ -924,8 +924,8 @@ en:
         paid_product_placement: Declare whether this episode contains paid promotion, such as product placement, sponsorships or endorsements. Where its video is published to YouTube, it is declared there.
     form_youtube:
       title: YouTube
-      inherit: Use the feed's setting
-      inherit_value: Use the feed's setting (%{value})
+      inherit: Inherited
+      inherit_value: "%{value} (Inherited)"
       none: None
       playlist: Playlist
       playlist_on: Playlist on %{channel}

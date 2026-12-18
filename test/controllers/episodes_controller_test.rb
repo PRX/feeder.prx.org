@@ -24,10 +24,10 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".card", text: /Content Declarations/ do
       assert_select "select", count: 4
-      assert_select "select[name='episode[explicit_option]'] option[selected][value=inherit]", text: "Use the podcast's setting (Explicit)"
-      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Use the podcast's setting (Not declared)"
-      assert_select "select[name='episode[made_for_kids]'] option[selected]", text: "Use the podcast's setting (No)"
-      assert_select "select[name='episode[paid_product_placement]'] option[selected]", text: "Use the podcast's setting (Not declared)"
+      assert_select "select[name='episode[explicit_option]'] option[selected][value=inherit]", text: "Explicit (Inherited)"
+      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Not declared (Inherited)"
+      assert_select "select[name='episode[made_for_kids]'] option[selected]", text: "No (Inherited)"
+      assert_select "select[name='episode[paid_product_placement]'] option[selected]", text: "Not declared (Inherited)"
       assert_select "label", text: "Made for Kids"
       assert_select "label", text: "Paid Promotion"
     end
@@ -49,7 +49,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     podcast.update!(ai_content: true)
 
     get edit_episode_url(episode)
-    assert_select "select[name='episode[ai_content]'] option[selected][value='']", text: "Use the podcast's setting (Yes)"
+    assert_select "select[name='episode[ai_content]'] option[selected][value='']", text: "Yes (Inherited)"
 
     patch episode_url(episode), params: {episode: {ai_content: "false"}}
     assert_equal false, episode.reload.ai_content

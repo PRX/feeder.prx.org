@@ -43,13 +43,13 @@ class EpisodeYoutubeOptionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#episode-form-youtube-options"
     assert_select "select[name='#{fields}[playlist_ids][UC1]']:not([disabled])" do
-      assert_select "option[value=''][selected]", text: "Use the feed's setting (The Show)"
+      assert_select "option[value=''][selected]", text: "The Show (Inherited)"
       assert_select "option[value='PL1']", text: "The Show (podcast)"
       assert_select "option[value='PL2']", text: "Extras"
     end
     assert_select "label", text: "Playlist"
     assert_select "select[name='#{fields}[category_id]']:not([disabled])" do
-      assert_select "option[value=''][selected]", text: "Use the feed's setting (People & Blogs)"
+      assert_select "option[value=''][selected]", text: "People & Blogs (Inherited)"
       assert_select "option[value='24']", text: "Entertainment"
     end
     assert_select "input[type=hidden]", count: 0

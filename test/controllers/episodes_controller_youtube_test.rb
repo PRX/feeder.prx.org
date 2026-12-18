@@ -48,7 +48,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
 
     assert_select ".card", text: /YouTube/ do
       assert_select "select[name='#{fields}[privacy_status]']" do
-        assert_select "option[value=''][selected]", text: "Use the feed's setting (Public)"
+        assert_select "option[value=''][selected]", text: "Public (Inherited)"
         assert_select "option[value=unlisted]", text: "Unlisted"
       end
       assert_select "label", text: "Visibility"
