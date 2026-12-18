@@ -115,14 +115,29 @@ describe Youtube::Metadata do
 
       refute meta.made_for_kids
       assert meta.paid_product_placement
-      refute meta.contains_synthetic_media
     end
 
     it "declares the feed's defaults where the episode says nothing" do
-      config.assign_attributes(made_for_kids: true, contains_synthetic_media: true)
+      config.assign_attributes(made_for_kids: true, paid_product_placement: true)
 
       assert meta.made_for_kids
+      assert meta.paid_product_placement
+    end
+
+    it "discloses altered or synthetic content where ai-generated content is declared" do
+      refute meta.contains_synthetic_media
+
+      podcast.ai_content = true
       assert meta.contains_synthetic_media
+
+      episode.ai_content = false
+      refute meta.contains_synthetic_media
+
+      podcast.ai_content = nil
+      episode.ai_content = true
+      assert meta.contains_synthetic_media
+      refute_respond_to config, :contains_synthetic_media
+      refute_respond_to episode_config, :contains_synthetic_media
     end
 
     it "leaves notifying subscribers to the feed" do
@@ -205,7 +220,8 @@ describe Youtube::Metadata do
 
     it "carries the episode's own details and declarations" do
       config.update!(made_for_kids: true)
-      episode.build_youtube_config(description: "Watch this", made_for_kids: false, contains_synthetic_media: true)
+      episode.build_youtube_config(description: "Watch this", made_for_kids: false)
+      episode.ai_content = true
 
       body = meta.insert_body(privacy_status: "private")
 
@@ -253,7 +269,6 @@ describe Youtube::Metadata do
     it "changes only the status part for a privacy change" do
       config.update!(made_for_kids: true)
 
-      episode.build_youtube_config(contains_synthetic_media: false)
       body = meta.status_body(current, privacy_status: "unlisted")
 
       assert_equal %w[id status], body.keys

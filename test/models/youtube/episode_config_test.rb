@@ -155,6 +155,5 @@ describe Youtube::EpisodeConfig do
 
     assert_equal false, config.reload.made_for_kids
     assert_equal true, config.paid_product_placement
-    assert_nil config.contains_synthetic_media
   end
 end

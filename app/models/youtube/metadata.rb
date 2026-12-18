@@ -49,6 +49,12 @@ module Youtube
       end
     end
 
+    # YouTube's altered or synthetic content is what the episode, or else its
+    # podcast, declares of AI-generated content
+    def contains_synthetic_media
+      !!episode.ai_content_with_default
+    end
+
     # Whether YouTube tells the channel's subscribers of an upload is the feed's to say
     def notify_subscribers
       config.notify_subscribers

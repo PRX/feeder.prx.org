@@ -228,6 +228,21 @@ describe Episode do
     assert episode.itunes_block
   end
 
+  it "declares ai-generated content as its podcast does, unless it has its own answer" do
+    podcast = episode.podcast
+    assert_nil episode.ai_content_with_default
+
+    podcast.ai_content = true
+    assert_equal true, episode.ai_content_with_default
+
+    episode.ai_content = false
+    assert_equal false, episode.ai_content_with_default
+
+    podcast.ai_content = nil
+    episode.ai_content = true
+    assert_equal true, episode.ai_content_with_default
+  end
+
   it "returns explicit_content based on the podcast" do
     podcast = episode.podcast
     episode.explicit = nil

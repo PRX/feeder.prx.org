@@ -103,6 +103,45 @@ describe FeedBuilder do
     assert_equal cat_node.element_children[0].attributes["text"].value, "Books"
   end
 
+  describe "ai-generated content" do
+    before { feed.set_default_episodes }
+
+    def ai_content(xml, at)
+      Nokogiri::XML(xml).xpath("//#{at}/podcast:txt[@purpose='ai-content']").map(&:text)
+    end
+
+    it "says nothing until something is declared" do
+      assert_empty ai_content(rss, "channel")
+      assert_empty ai_content(rss, "item")
+    end
+
+    it "declares the podcast's answer, and leaves its episodes to follow it" do
+      podcast.update!(ai_content: false)
+      assert_equal ["false"], ai_content(rss, "channel")
+      assert_empty ai_content(rss, "item")
+
+      podcast.update!(ai_content: true)
+      assert_equal ["true"], ai_content(FeedBuilder.new(podcast, feed).to_feed_xml, "channel")
+    end
+
+    it "declares an episode's own answer" do
+      podcast.update!(ai_content: true)
+      episode.update!(ai_content: false)
+
+      assert_equal ["true"], ai_content(rss, "channel")
+      assert_equal ["false"], ai_content(rss, "item")
+    end
+
+    it "declares the podcast once any of its episodes does" do
+      episode.update!(ai_content: true)
+      assert_equal ["true"], ai_content(rss, "channel")
+      assert_equal ["true"], ai_content(rss, "item")
+
+      podcast.update!(ai_content: false)
+      assert_equal ["true"], ai_content(FeedBuilder.new(podcast, feed).to_feed_xml, "channel")
+    end
+  end
+
   it "displays correct episode titles" do
     feed.set_default_episodes
     rss_feed.css("item").each_with_index do |node, _i|

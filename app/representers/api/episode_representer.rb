@@ -29,6 +29,7 @@ class Api::EpisodeRepresenter < Api::BaseRepresenter
   property :itunes_block
 
   property :explicit
+  property :ai_content
   property :block
   property :is_closed_captioned
   property :is_perma_link

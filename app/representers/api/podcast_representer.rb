@@ -21,6 +21,7 @@ class Api::PodcastRepresenter < Api::BaseRepresenter
   property :itunes_block
 
   property :explicit
+  property :ai_content
   property :serial_order
   property :complete
   property :copyright

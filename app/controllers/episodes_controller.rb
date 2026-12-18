@@ -179,6 +179,7 @@ class EpisodesController < ApplicationController
       :description,
       :production_notes,
       :explicit_option,
+      :ai_content,
       :itunes_type,
       :season_number,
       :episode_number,

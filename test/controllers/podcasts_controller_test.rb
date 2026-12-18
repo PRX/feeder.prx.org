@@ -66,6 +66,22 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "declares ai-generated content, until it is cleared again" do
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[ai_content]'] option[selected][value='']", text: "Not declared"
+
+    Podcast.stub_any_instance(:copy_media, true) do
+      patch podcast_url(podcast), params: {podcast: {ai_content: "true"}}
+      assert_equal true, podcast.reload.ai_content
+
+      get edit_podcast_url(podcast)
+      assert_select "select[name='podcast[ai_content]'] option[selected][value='true']", text: "Yes"
+
+      patch podcast_url(podcast), params: {podcast: {ai_content: ""}}
+      assert_nil podcast.reload.ai_content
+    end
+  end
+
   test "authorizes updating podcasts" do
     podcast.update(prx_account_uri: "/api/v1/accounts/456")
     patch podcast_url(podcast), params: {podcast: params}

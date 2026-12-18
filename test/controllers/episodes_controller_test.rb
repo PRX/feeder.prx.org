@@ -17,6 +17,24 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "declares ai-generated content, or leaves it to the podcast" do
+    podcast.update!(ai_content: true)
+
+    get edit_episode_url(episode)
+    assert_select "select[name='episode[ai_content]'] option[selected][value='']", text: "Use the podcast's setting (Yes)"
+
+    patch episode_url(episode), params: {episode: {ai_content: "false"}}
+    assert_equal false, episode.reload.ai_content
+    assert_equal false, episode.ai_content_with_default
+
+    get edit_episode_url(episode)
+    assert_select "select[name='episode[ai_content]'] option[selected][value='false']", text: "No"
+
+    patch episode_url(episode), params: {episode: {ai_content: ""}}
+    assert_nil episode.reload.ai_content
+    assert_equal true, episode.ai_content_with_default
+  end
+
   test "should create episode" do
     assert_difference("Episode.count") do
       post podcast_episodes_url(podcast), params: {episode: params}

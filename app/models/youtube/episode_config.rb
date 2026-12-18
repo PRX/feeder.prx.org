@@ -6,7 +6,7 @@ module Youtube
   # on every channel the episode is published to.
   class EpisodeConfig < ApplicationRecord
     # Declared for each video. Left nil, the feed's default stands.
-    DECLARATIONS = %i[made_for_kids contains_synthetic_media paid_product_placement].freeze
+    DECLARATIONS = %i[made_for_kids paid_product_placement].freeze
 
     # What a form showed for the description when the episode had none of
     # its own in plain text

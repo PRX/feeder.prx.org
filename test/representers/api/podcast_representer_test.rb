@@ -31,6 +31,14 @@ describe Api::PodcastRepresenter do
     assert_equal json["feedImage"]["href"], "http://some.where/test/fixtures/valid_feed_image.png"
   end
 
+  it "includes the ai-generated content declaration" do
+    assert_nil json["aiContent"]
+
+    podcast.ai_content = true
+
+    assert_equal true, JSON.parse(Api::PodcastRepresenter.new(podcast).to_json)["aiContent"]
+  end
+
   it "includes serial v. episodic ordering" do
     assert_equal json["serialOrder"], false
   end

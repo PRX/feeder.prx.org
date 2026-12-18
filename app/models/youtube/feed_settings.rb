@@ -21,7 +21,7 @@ module Youtube
     BINDING_ATTRIBUTES = %i[credential_id playlist_id].freeze
     CONFIG_ATTRIBUTES = %i[
       publish_enabled privacy_status on_unpublish on_media_change category_id
-      made_for_kids notify_subscribers contains_synthetic_media paid_product_placement
+      made_for_kids notify_subscribers paid_product_placement
     ].freeze
     ATTRIBUTES = (BINDING_ATTRIBUTES + CONFIG_ATTRIBUTES).freeze
     BOOLEANS = (CONFIG_ATTRIBUTES - %i[privacy_status on_unpublish on_media_change category_id]).freeze

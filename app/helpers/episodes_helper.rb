@@ -15,6 +15,14 @@ module EpisodesHelper
     end
   end
 
+  # blank follows the podcast, whose own answer is named
+  def episode_ai_content_options(episode)
+    podcast = episode.podcast&.ai_content
+    inherit = I18n.t("helpers.label.episode.ai_contents.inherit", podcast_value: I18n.t("helpers.label.podcast.ai_contents.#{podcast.nil? ? "undeclared" : podcast}"))
+
+    [[inherit, ""], [I18n.t("helpers.label.podcast.ai_contents.true"), "true"], [I18n.t("helpers.label.podcast.ai_contents.false"), "false"]]
+  end
+
   # Delivery status of the episode in each feed delivering it through the
   # integration, keyed by feed. Empty when no feed does.
   def episode_integration_statuses(episode, integration)
@@ -78,7 +86,7 @@ module EpisodesHelper
     defaults = episode.youtube_feeds.map { |feed| feed.youtube_config.public_send(option) }.uniq
     default = {[true] => "feed_yes", [false] => "feed_no"}.fetch(defaults, "feed")
 
-    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episodes.form_youtube_declarations.options.#{key}"), value] }
+    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episodes.form_declarations.options.#{key}"), value] }
   end
 
   def episode_youtube_thumbnail_options

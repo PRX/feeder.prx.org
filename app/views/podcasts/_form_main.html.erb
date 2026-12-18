@@ -48,6 +48,14 @@
   </div>
 </div>
 
+<div class="col-12 mb-4">
+  <div class="form-floating input-group">
+    <%= form.select :ai_content, podcast_ai_content_options, {selected: podcast.ai_content.nil? ? "" : podcast.ai_content.to_s} %>
+    <%= form.label :ai_content %>
+    <%= field_help_text t(".help.ai_content") %>
+  </div>
+</div>
+
 <%= form.fields_for :default_feed do |fields| %>
   <div class="container" data-controller="nested-select" data-nested-select-opts-value="<%= fields.object.itunes_category_map.to_json %>">
     <div class="row">

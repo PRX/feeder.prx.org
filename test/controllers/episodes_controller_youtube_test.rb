@@ -20,7 +20,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   def details(overrides = {})
     {
       description: "Hello there", offered_description: "Hello there",
-      thumbnail_source: "none", made_for_kids: "", contains_synthetic_media: "", paid_product_placement: ""
+      thumbnail_source: "none", made_for_kids: "", paid_product_placement: ""
     }.merge(overrides)
   end
 
@@ -36,8 +36,9 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
       assert_select "select[name='episode[explicit_option]']"
       assert_select "select[name='#{fields}[made_for_kids]'] option[selected]", text: "Use the feed's setting (Yes)"
       assert_select "select[name='#{fields}[paid_product_placement]'] option[selected]", text: "Use the feed's setting (No)"
-      assert_select "select[name='#{fields}[contains_synthetic_media]']"
+      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Use the podcast's setting (Not declared)"
     end
+    assert_select "[name='#{fields}[contains_synthetic_media]']", count: 0
     assert_select "[name='#{fields}[notify_subscribers]']", count: 0
     assert_select "[name='#{fields}[id]']", count: 0
     assert_select "a[href='#{episode_path(episode)}/youtube']", count: 0
@@ -66,15 +67,18 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "leaves the form of an audio episode as it was" do
+  test "has nothing for youtube on the form of an audio episode" do
     audio = create(:episode, podcast: podcast, published_at: nil, segment_count: 1)
 
     get edit_episode_url(audio)
 
     assert_response :success
     assert_select "[name^='episode[youtube']", count: 0
-    assert_select ".card", text: /Content Declarations/, count: 0
-    assert_select ".col-6 select[name='episode[explicit_option]']"
+    assert_select ".card", text: /Content Declarations/ do
+      assert_select "select", count: 2
+      assert_select "select[name='episode[explicit_option]']"
+      assert_select "select[name='episode[ai_content]']"
+    end
   end
 
   test "saves what was written for youtube" do
@@ -85,15 +89,28 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     assert_equal "Watch\nthis", saved.description
     assert_equal true, saved.paid_product_placement
     assert_equal false, saved.made_for_kids
-    assert_nil saved.contains_synthetic_media
   end
 
   test "goes on following the episode where nothing was changed" do
-    save(details(contains_synthetic_media: "true"))
+    save(details(paid_product_placement: "true"))
 
     saved = episode.reload.youtube_config
     assert_nil saved.description
-    assert_equal true, saved.contains_synthetic_media
+    assert_equal true, saved.paid_product_placement
+  end
+
+  test "discloses ai-generated content to youtube from the episode's own answer" do
+    podcast.update!(ai_content: false)
+
+    save(details, ai_content: "true")
+
+    assert_equal true, episode.reload.ai_content
+    assert Youtube::Metadata.new(episode, feed).contains_synthetic_media
+
+    save(details, ai_content: "")
+
+    assert_nil episode.reload.ai_content
+    refute Youtube::Metadata.new(episode, feed).contains_synthetic_media
   end
 
   test "goes on following the episode when its own description changes in the same save" do

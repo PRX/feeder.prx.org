@@ -10,6 +10,14 @@ describe Api::EpisodeRepresenter do
     assert_match(%r{<a href="/tina">Tina</a>}, json["description"])
   end
 
+  it "includes the ai-generated content declaration" do
+    assert_nil json["aiContent"]
+
+    episode.ai_content = false
+
+    assert_equal false, JSON.parse(Api::EpisodeRepresenter.new(episode).to_json)["aiContent"]
+  end
+
   it "includes clean title, season, episode, and ep type info" do
     assert_instance_of Integer, json["seasonNumber"]
     assert_instance_of Integer, json["episodeNumber"]

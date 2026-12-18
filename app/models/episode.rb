@@ -197,6 +197,12 @@ class Episode < ApplicationRecord
     (explicit || podcast&.explicit) == "true"
   end
 
+  # Whether AI-generated content is declared: the episode's own answer, or
+  # else its podcast's. Nil when neither has said.
+  def ai_content_with_default
+    ai_content.nil? ? podcast&.ai_content : ai_content
+  end
+
   # UI displays nil as "inherit"
   def explicit_option
     explicit.nil? ? "inherit" : explicit

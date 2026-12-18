@@ -1,0 +1,43 @@
+<div class="col-12 mb-4">
+  <div class="card shadow border-0">
+    <div class="card-header card-header-light">
+      <h2 class="card-title h5"><%= t(".title") %></h2>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <div class="<%= class_names("col-12", "col-md-6", "mb-4", "mb-md-0": !youtube) %>">
+          <div class="form-floating input-group">
+            <%= form.select :explicit_option, episode_explicit_options %>
+            <%= form.label :explicit_option %>
+            <%= field_help_text t("episodes.form_main.help.explicit", podcast_value: t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")) %>
+          </div>
+        </div>
+
+        <div class="<%= class_names("col-12", "col-md-6", "mb-4": youtube) %>">
+          <div class="form-floating input-group">
+            <%= form.select :ai_content, episode_ai_content_options(episode), {selected: episode.ai_content.nil? ? "" : episode.ai_content.to_s} %>
+            <%= form.label :ai_content %>
+            <%= field_help_text t(".help.ai_content") %>
+          </div>
+        </div>
+
+        <%# what a video episode's own video declares to YouTube %>
+        <% if youtube %>
+          <%= form.fields_for :youtube_config, episode_youtube_config(episode), include_id: false do |fields| %>
+            <% Youtube::EpisodeConfig::DECLARATIONS.each_with_index do |option, index| %>
+              <% selected = fields.object[option].nil? ? "" : fields.object[option].to_s %>
+
+              <div class="<%= class_names("col-12", "col-md-6", "mb-4 mb-md-0": index.zero?) %>">
+                <div class="form-floating input-group">
+                  <%= fields.select option, episode_youtube_declaration_options(episode, option), {selected: selected} %>
+                  <%= fields.label option %>
+                  <%= field_help_text t(".help.#{option}") %>
+                </div>
+              </div>
+            <% end %>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>
