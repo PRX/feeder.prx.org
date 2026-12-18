@@ -37,7 +37,7 @@ describe Youtube::EpisodeConfig do
 
     config.title = "a" * 101
     refute config.valid?
-    assert_equal ["Longer than YouTube's 100 characters"], config.errors[:title]
+    assert_equal ["Too long - use 100 characters or fewer"], config.errors[:title]
   end
 
   it "counts the description in bytes" do
@@ -46,15 +46,44 @@ describe Youtube::EpisodeConfig do
 
     config.description = "é" * 2501
     refute config.valid?
-    assert_equal ["Longer than YouTube's 5,000 characters"], config.errors[:description]
+    assert_equal ["Too long - use 5,000 characters or fewer"], config.errors[:description]
   end
 
   it "refuses characters youtube does not accept" do
     config.assign_attributes(title: "1 < 2", description: "a > b")
 
     refute config.valid?
-    assert_equal ["YouTube does not accept < or >"], config.errors[:title]
-    assert_equal ["YouTube does not accept < or >"], config.errors[:description]
+    assert_equal ["Can't contain < or >"], config.errors[:title]
+    assert_equal ["Can't contain < or >"], config.errors[:description]
+  end
+
+  describe "following the episode" do
+    let(:episode) { create(:episode, title: "The Title", description: "<p>Hello <b>there</b></p>") }
+
+    it "does not keep details saved as the episode's own" do
+      config.update!(title: " The  Title ", description: "Hello there\r\n")
+
+      assert_nil config.reload.title
+      assert_nil config.description
+      assert_equal "The Title", config.default_title
+      assert_equal "Hello there", config.default_description
+    end
+
+    it "keeps details that differ from the episode's" do
+      config.update!(title: "The Title on YouTube", description: "Hello")
+
+      assert_equal "The Title on YouTube", config.reload.title
+      assert_equal "Hello", config.description
+    end
+
+    it "offers the description with the footer of the episode's youtube feed" do
+      feed = episode.feeds.first
+      feed.update!(episode_footer: "Support us")
+      create(:youtube_channel_feed_binding, feed: feed, credential: create(:youtube_credential, account_id: episode.podcast.account_id))
+      create(:youtube_config, feed: feed)
+
+      assert_equal "Hello there\n\nSupport us", config.default_description
+    end
   end
 
   it "leaves each declaration to the feed until it is made" do

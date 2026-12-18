@@ -1,0 +1,22 @@
+<% config = episode.youtube_config || episode.build_youtube_config %>
+<% changed = (config.changed - %w[episode_id]).any? %>
+<% data = {controller: "unsaved disable", unsaved_changed_value: changed, unsaved_confirm_value: t(".confirm")} %>
+
+<%= form_with(model: episode, url: episode_youtube_path(episode), html: {autocomplete: "off"}, data: data) do |form| %>
+  <%# first button in form must be a submit, for enter key to work %>
+  <%= form.submit class: "d-none" %>
+
+  <%= form.fields_for :youtube_config, config do |fields| %>
+    <div class="row my-4 mx-2">
+      <div class="col-lg-8">
+        <div class="row">
+          <%= render "form_details", fields: fields %>
+          <%= render "form_declarations", episode: episode, fields: fields %>
+        </div>
+      </div>
+      <div class="col-lg-4 d-grid align-content-start gap-3">
+        <%= render "form_status", episode: episode, form: form %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

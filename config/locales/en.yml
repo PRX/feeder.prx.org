@@ -374,17 +374,17 @@ en:
         youtube/config:
           attributes:
             privacy_status:
-              blank: must be chosen to publish to YouTube
+              blank: must be chosen before publishing
             on_unpublish:
-              blank: must be chosen to publish to YouTube
+              blank: must be chosen before publishing
         youtube/episode_config:
           attributes:
             title:
-              too_long: Longer than YouTube's %{count} characters
-              forbidden_characters: YouTube does not accept < or >
+              too_long: Too long - use %{count} characters or fewer
+              forbidden_characters: Can't contain < or >
             description:
-              too_long: Longer than YouTube's 5,000 characters
-              forbidden_characters: YouTube does not accept < or >
+              too_long: Too long - use 5,000 characters or fewer
+              forbidden_characters: Can't contain < or >
   # form/model helpers
   helpers:
     application:
@@ -414,6 +414,13 @@ en:
         paid_product_placement: Videos contain paid promotion
         notify_subscribers: Notify channel subscribers of new videos
         publish_enabled: Enable publishing to YouTube
+      youtube/episode_config:
+        title: YouTube Title
+        description: YouTube Description
+        made_for_kids: Made for kids
+        contains_synthetic_media: Altered or synthetic content
+        paid_product_placement: Paid promotion
+        notify_subscribers: Notify channel subscribers
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -845,6 +852,7 @@ en:
       removed_sections: "Sections marked for removal are still in this video:"
       to_the_end: end
       details_problem: "Not updated on YouTube: %{problem}."
+      fix_details: Write a title and description for YouTube
       failed_reason: YouTube could not process the video (%{reason}).
       rejected_reason: YouTube rejected the video (%{reason}).
       hints:
@@ -906,6 +914,7 @@ en:
       player: Embeddable Player
       segmenter: Audio Segmenter
       transcript: Transcript
+      youtube: YouTube
     update:
       error: Unable to save
       media_not_ready: Audio not ready
@@ -1021,6 +1030,33 @@ en:
       <<: *player_form
     show:
       title: Embeddable Player
+  episode_youtube:
+    form:
+      confirm: Discard unsaved changes?
+    form_details:
+      help:
+        title: The video's title on YouTube, up to 100 characters without &lt; or &gt;. It starts as the episode's title, and follows it until you change it here.
+        description: The video's description on YouTube, as plain text up to 5,000 characters without &lt; or &gt;. It starts as the episode's description, and follows it until you change it here.
+    form_declarations:
+      options:
+        feed: Use the feed's setting
+        feed_yes: Use the feed's setting (Yes)
+        feed_no: Use the feed's setting (No)
+        "yes": "Yes"
+        "no": "No"
+      help:
+        made_for_kids: Declare this video as made for kids. YouTube requires this to be set for every video.
+        contains_synthetic_media: Disclose that this video contains realistic altered or synthetic content.
+        paid_product_placement: Declare that this video contains paid promotion, such as product placement, sponsorships or endorsements.
+        notify_subscribers: Let YouTube notify the channel's subscribers when this video is uploaded. Changing it afterwards has no effect.
+    form_status:
+      <<: *form_status
+      title: YouTube
+    show:
+      title: "%{title} - YouTube"
+    update:
+      notice: YouTube details updated
+      error: Unable to save
   episode_transcripts:
     transcript_labels: &transcript_labels
       title: Transcript
@@ -1118,6 +1154,7 @@ en:
       no_channels_html: No YouTube channels are connected to this podcast's account. Connect one on the <a href="%{href}">Integrations</a> tab.
       revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
       lookup_failed: Failed to load playlists and categories from YouTube.
+      defaults_hint: These apply to each video unless changed on its episode's YouTube tab.
       upload_notice_html: With publishing enabled, saving uploads this feed's video episodes to YouTube as they are released. By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">https://www.youtube.com/t/terms</a>. Please be sure not to violate others' copyright or privacy rights.
       channels:
         revoked: "%{title} (needs reconnecting)"
@@ -1140,10 +1177,10 @@ en:
         privacy_status: Who can see a video on YouTube once its episode is released. Until then it is uploaded as private.
         on_unpublish: What happens to a video on YouTube when its episode is unpublished, deleted or removed from this feed.
         on_media_change: YouTube can't replace the file of a video, so new media means a new video with a new link. Choose whether that happens automatically.
-        made_for_kids: Declare this feed's videos as made for kids. YouTube requires this to be set for every video.
-        contains_synthetic_media: Disclose that these videos contain realistic altered or synthetic content.
-        paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements.
-        notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
+        made_for_kids: Declare this feed's videos as made for kids, unless an episode says otherwise. YouTube requires this to be set for every video.
+        contains_synthetic_media: Disclose that these videos contain realistic altered or synthetic content, unless an episode says otherwise.
+        paid_product_placement: Declare that these videos contain paid promotion, such as product placement, sponsorships or endorsements, unless an episode says otherwise.
+        notify_subscribers: Let YouTube notify the channel's subscribers about each new video, unless an episode says otherwise.
         publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
       title: Audio Format

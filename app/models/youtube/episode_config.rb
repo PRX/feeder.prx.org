@@ -14,12 +14,39 @@ module Youtube
     normalizes :title, with: ->(title) { title.squish.presence }
     normalizes :description, with: ->(description) { description.gsub("\r\n", "\n").strip.presence }
 
+    before_save :follow_episode
+
     validates :episode_id, uniqueness: true
     validates :title, length: {maximum: Youtube::Metadata::MAX_TITLE_CHARS}
     validates :title, :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
     validate :description_must_fit
 
+    # Whether the last save changed what a video is given
+    def saved_details?
+      saved_changes.keys.intersect?(%w[title description] + DECLARATIONS.map(&:to_s))
+    end
+
+    # What the episode itself gives YouTube, which a form starts from
+    def default_title
+      defaults.default_title.squish
+    end
+
+    def default_description
+      defaults.default_description.gsub("\r\n", "\n").strip
+    end
+
     private
+
+    # Details saved as they were offered go on following the episode
+    def follow_episode
+      self.title = nil if title == default_title
+      self.description = nil if description == default_description
+    end
+
+    # The description takes its footer from the feed the video is published from
+    def defaults
+      @defaults ||= Youtube::Metadata.new(episode, episode.youtube_feeds.first || episode.podcast.default_feed)
+    end
 
     def description_must_fit
       max = Youtube::Metadata::MAX_DESCRIPTION_BYTES

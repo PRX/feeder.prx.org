@@ -203,7 +203,7 @@ module Youtube
       @metadata ||= Youtube::Metadata.new(feeder_episode, feed)
     end
 
-    # Details that feeder may not shorten stay as they are on YouTube
+    # Details that YouTube would refuse stay as they are on YouTube
     def details_changed?
       metadata.digest != video.metadata_digest && metadata.problems.empty?
     end

@@ -62,6 +62,19 @@ module EpisodesHelper
     Youtube::EpisodeStatus.for_episode(episode)
   end
 
+  # Whether the episode has details of its own to give YouTube
+  def episode_youtube_tab?(episode)
+    youtube_ui_enabled?(episode.podcast_id) && episode.youtube_candidate? && episode.podcast.feeds.joins(:youtube_config).exists?
+  end
+
+  # The feed's setting is named when the episode's YouTube feeds agree on it
+  def episode_youtube_declaration_options(episode, option)
+    defaults = episode.youtube_feeds.map { |feed| feed.youtube_config.public_send(option) }.uniq
+    default = {[true] => "feed_yes", [false] => "feed_no"}.fetch(defaults, "feed")
+
+    [[default, ""], ["yes", "true"], ["no", "false"]].map { |key, value| [t("episode_youtube.form_declarations.options.#{key}"), value] }
+  end
+
   # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file
   def episode_youtube_section(section)
     start, stop = section

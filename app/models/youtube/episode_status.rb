@@ -96,6 +96,11 @@ module Youtube
       meta.problem_message if meta.digest != video.metadata_digest && meta.problems.any?
     end
 
+    # Whether writing the episode's details for YouTube would get it going
+    def details_fixable?
+      details_problem.present? || video&.failure_reason == "invalidMetadata"
+    end
+
     # YouTube isn't told where the breaks are, so they are placed by hand
     def ad_breaks
       url ? video.ad_breaks : []

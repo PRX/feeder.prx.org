@@ -31,6 +31,10 @@
         <p class="status-text mt-2 text-danger"><%= t(".details_problem", problem: problem) %></p>
       <% end %>
 
+      <% if status.details_fixable? && episode_youtube_tab?(episode) %>
+        <p class="status-text mt-2"><%= link_to t(".fix_details"), episode_youtube_path(episode) %></p>
+      <% end %>
+
       <% if status.replaceable? && policy(episode).update? %>
         <% action = (status.status == :outdated) ? "replace" : "retry" %>
         <p class="status-text mt-2">

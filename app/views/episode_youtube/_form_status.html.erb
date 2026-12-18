@@ -1,0 +1,20 @@
+<div class="card shadow border-0 mb-4" data-morph="false">
+  <div class="card-header-primary">
+    <h2 class="card-title h5"><%= t(".title") %></h2>
+  </div>
+
+  <% if (statuses = episode_youtube_statuses(episode)).any? %>
+    <div class="card-body row">
+      <%= render "episodes/youtube_statuses", episode: episode, statuses: statuses %>
+    </div>
+  <% end %>
+
+  <div class="card-footer">
+    <div class="d-flex align-items-center justify-content-end">
+      <% if policy(episode).update? %>
+        <%= link_to t(".discard"), episode_youtube_path(episode), class: "btn btn-discard-changed d-none me-2", data: {action: "unsaved#discard", unsaved_target: "discard", turbo_frame: "_top"} %>
+        <%= form.submit t(".update"), class: "btn btn-primary", data: {disable_with: t(".updating")} %>
+      <% end %>
+    </div>
+  </div>
+</div>

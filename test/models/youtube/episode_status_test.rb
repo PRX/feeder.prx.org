@@ -237,6 +237,20 @@ describe Youtube::EpisodeStatus do
       episode.update_column(:title, "a" * 101)
 
       assert_equal "The title is longer than YouTube's 100 characters", status.details_problem
+      assert status.details_fixable?
+
+      episode.create_youtube_config!(title: "Short enough")
+
+      assert_nil status.details_problem
+      refute status.details_fixable?
+    end
+
+    it "can be fixed by details written for youtube when they stopped the upload" do
+      video = create_video(failure_reason: "invalidMetadata", last_error: "The title is too long")
+      assert status.details_fixable?
+
+      video.update!(failure_reason: "sourceMissing")
+      refute status.details_fixable?
     end
 
     it "can be replaced when it is outdated, missing or failed" do

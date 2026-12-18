@@ -1,0 +1,11 @@
+<% Youtube::EpisodeConfig::DECLARATIONS.each do |option| %>
+  <% selected = fields.object[option].nil? ? "" : fields.object[option].to_s %>
+
+  <div class="col-12 col-md-6 mb-4">
+    <div class="form-floating input-group">
+      <%= fields.select option, episode_youtube_declaration_options(episode, option), {selected: selected} %>
+      <%= fields.label option %>
+      <%= field_help_text t(".help.#{option}") %>
+    </div>
+  </div>
+<% end %>

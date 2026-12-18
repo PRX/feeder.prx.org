@@ -69,8 +69,10 @@
               <%= field_help_text t(".help.on_media_change") %>
             </div>
 
-            <% %i[made_for_kids contains_synthetic_media paid_product_placement notify_subscribers publish_enabled].each do |option| %>
-              <div class="form-check mb-2 lh-sm">
+            <p class="small text-muted mb-2"><%= t(".defaults_hint") %></p>
+
+            <% [*Youtube::EpisodeConfig::DECLARATIONS, :publish_enabled].each do |option| %>
+              <div class="<%= class_names("form-check", "mb-2", "lh-sm", "mt-3": option == :publish_enabled) %>">
                 <%= youtube.check_box option %>
                 <div class="d-flex align-items-center">
                   <%= youtube.label option %>

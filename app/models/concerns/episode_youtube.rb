@@ -6,6 +6,8 @@ module EpisodeYoutube
   included do
     has_many :youtube_videos, class_name: "Youtube::Video", inverse_of: :episode
     has_one :youtube_config, class_name: "Youtube::EpisodeConfig", autosave: true, validate: true, inverse_of: :episode
+
+    accepts_nested_attributes_for :youtube_config, update_only: true
   end
 
   # The file published to YouTube: the video as it was uploaded, with no
@@ -24,6 +26,11 @@ module EpisodeYoutube
   # Whether the episode has, or is due, a video file to publish
   def youtube_candidate?
     video? || (medium_passthru? && !!media.first&.video?)
+  end
+
+  # The episode's feeds that are set up with a YouTube channel
+  def youtube_feeds
+    feeds.select { |feed| feed.youtube_config.present? && feed.youtube_channel_feed_binding.present? }
   end
 
   # The episode's video on a channel, not counting any it replaced
