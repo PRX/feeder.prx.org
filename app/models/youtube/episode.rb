@@ -203,13 +203,14 @@ module Youtube
       @metadata ||= Youtube::Metadata.new(feeder_episode, feed)
     end
 
-    # The image the episode's videos are to show, when it has one
+    # The preview image uploaded for the episode, once it is processed.
+    # With none, YouTube picks a frame of the video.
     def thumbnail
-      feeder_episode.youtube_config&.thumbnail
+      feeder_episode.ready_youtube_thumbnail
     end
 
     def thumbnail_digest
-      feeder_episode.youtube_config&.thumbnail_digest
+      thumbnail&.digest
     end
 
     # An image the video was not given yet, and that YouTube did not refuse

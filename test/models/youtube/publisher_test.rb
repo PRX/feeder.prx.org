@@ -476,12 +476,11 @@ describe Youtube::Publisher do
     let(:session_url) { "https://youtube.googleapis.com/upload/session-1" }
     let(:s3) { Aws::S3::Client.new(stub_responses: true) }
     let(:thumbnail) { create(:youtube_thumbnail, episode: episode) }
-    let(:wanted) { episode.reload.youtube_config.thumbnail_digest }
+    let(:wanted) { episode.reload.ready_youtube_thumbnail.digest }
 
     before do
       s3.stub_responses(:get_object, body: "the image")
       thumbnail
-      episode.create_youtube_config!(thumbnail_source: "upload")
     end
 
     def publish!
@@ -556,16 +555,16 @@ describe Youtube::Publisher do
       refute_equal wanted, video.reload.thumbnail_digest
     end
 
-    it "sets the episode's own image when that is chosen" do
-      image = create(:episode_image, episode: episode, format: "jpeg")
-      episode.youtube_config.update!(thumbnail_source: "episode_image")
+    it "does not set the episode's cover image" do
+      thumbnail.destroy
+      create(:episode_image, episode: episode, format: "jpeg")
       video = create_video
-      set = stub_thumbnail(video, content_type: "image/jpeg")
 
-      publish!
+      run = publish!
 
-      assert_requested set
-      assert_equal Digest::SHA256.hexdigest(image.url), video.reload.thumbnail_digest
+      assert_not_requested :post, thumbnails_url, query: hash_including({})
+      assert_empty unfinished(run)
+      assert_nil video.reload.thumbnail_digest
     end
 
     it "sets nothing until there is an image to set" do
@@ -581,7 +580,7 @@ describe Youtube::Publisher do
 
     it "leaves the thumbnail on youtube when none is wanted any more" do
       video = create_video(thumbnail_digest: wanted)
-      episode.youtube_config.update!(thumbnail_source: "none")
+      thumbnail.destroy
 
       run = publish!
 

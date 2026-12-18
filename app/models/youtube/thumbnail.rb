@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module Youtube
-  # An image uploaded to be the thumbnail of an episode's videos on YouTube.
-  # It is processed like the episode's own image, and kept to what YouTube
-  # takes as a thumbnail.
+  # An episode's preview image, which is the thumbnail of its videos on
+  # YouTube. It is uploaded apart from the episode's cover image, processed
+  # like it, and kept to what YouTube takes as a thumbnail.
   class Thumbnail < ApplicationRecord
     include ImageFile
 
@@ -18,10 +18,9 @@ module Youtube
     validates :width, numericality: {greater_than_or_equal_to: MIN_WIDTH}, if: :status_complete?
     validates :size, numericality: {less_than_or_equal_to: MAX_BYTES}, if: :status_complete?
 
-    # Whether a processed image, of the episode's or uploaded for YouTube, is
-    # one that YouTube takes as a thumbnail
-    def self.usable?(image)
-      !!image&.status_complete? && FORMATS.include?(image.format) && image.size.to_i <= MAX_BYTES
+    # Changes when the image does
+    def digest
+      Digest::SHA256.hexdigest(url)
     end
 
     def destination_path

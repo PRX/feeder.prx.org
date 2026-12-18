@@ -47,14 +47,11 @@ describe Youtube::Thumbnail do
     assert thumbnail.valid?
   end
 
-  it "knows which images youtube takes" do
-    assert Youtube::Thumbnail.usable?(thumbnail)
-    assert Youtube::Thumbnail.usable?(build(:episode_image, format: "jpeg"))
+  it "changes digest with the image" do
+    other = build(:youtube_thumbnail, episode: episode, original_url: "test/fixtures/other.png")
 
-    refute Youtube::Thumbnail.usable?(nil)
-    refute Youtube::Thumbnail.usable?(build(:episode_image, format: "gif"))
-    refute Youtube::Thumbnail.usable?(build(:episode_image, status: "processing"))
-    refute Youtube::Thumbnail.usable?(build(:episode_image, size: 50.megabytes + 1))
+    assert_equal Digest::SHA256.hexdigest(thumbnail.url), thumbnail.digest
+    refute_equal thumbnail.digest, other.digest
   end
 
   it "replaces the episode's earlier thumbnail" do

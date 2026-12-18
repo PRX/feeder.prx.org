@@ -14,9 +14,6 @@ module Youtube
 
     belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_config
 
-    # The image a video shows. With none, YouTube picks a frame of the video.
-    enum :thumbnail_source, {none: "none", episode_image: "episode_image", upload: "upload"}, prefix: :thumbnail, validate: true
-
     # Left blank, the episode's own is used
     normalizes :description, with: ->(description) { description.gsub("\r\n", "\n").strip.presence }
 
@@ -25,25 +22,6 @@ module Youtube
     validates :episode_id, uniqueness: true
     validates :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
     validate :description_must_fit
-
-    # The image the episode's videos are to show, once it is processed and
-    # only if it is one YouTube takes
-    def thumbnail
-      image =
-        if thumbnail_episode_image?
-          episode.ready_image
-        elsif thumbnail_upload?
-          episode.ready_youtube_thumbnail
-        end
-
-      image if Youtube::Thumbnail.usable?(image)
-    end
-
-    # Changes when the image does
-    def thumbnail_digest
-      image = thumbnail
-      Digest::SHA256.hexdigest(image.url) if image
-    end
 
     # The episode's own description as plain text, which a form starts from
     def default_description

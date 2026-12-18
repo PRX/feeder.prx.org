@@ -206,7 +206,7 @@ class EpisodesController < ApplicationController
     return {} unless @episode && helpers.episode_youtube_settings?(@episode)
 
     {
-      youtube_config_attributes: [:description, :offered_description, :thumbnail_source, *Youtube::EpisodeConfig::DECLARATIONS],
+      youtube_config_attributes: [:description, :offered_description, *Youtube::EpisodeConfig::DECLARATIONS],
       youtube_thumbnails_attributes: %i[id original_url size _destroy _retry]
     }
   end

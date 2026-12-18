@@ -420,7 +420,6 @@ en:
         publish_enabled: Enable publishing to YouTube
       youtube/episode_config:
         description: Plain Text Description
-        thumbnail_source: Preview Image
         made_for_kids: "YouTube: made for kids"
         paid_product_placement: "YouTube: paid promotion"
       episode:
@@ -931,13 +930,6 @@ en:
       title: Plain Text Description
       help:
         description: The description of this episode's video on YouTube, which can't show HTML. It starts as the description above with its lists and links written out, and follows it until you change it here. Up to 5,000 characters, without &lt; or &gt;.
-    form_youtube_thumbnail:
-      sources:
-        none: No preview image
-        episode_image: The episode's cover image
-        upload: An uploaded image
-      help:
-        thumbnail_source: The image shown for this episode's video before it plays. On YouTube it is the video's thumbnail, and without one YouTube uses a frame of the video. The cover image can be used when it is a JPEG or PNG. Going back to no preview image leaves the last one in place on YouTube.
     missing_drafts:
       message: The more drafts you add, the better we can support your podcast. Please add <a href="%{href}">all of your known upcoming episodes</a> to the Production Calendar.
       okay: Okay
@@ -1319,7 +1311,7 @@ en:
       processing: There was a problem processing your image
     help:
       episode_image: Provide an image for your episode, if desired. Image dimensions must be square.
-      youtube_thumbnail: Upload a JPEG or PNG at least 640 pixels wide. YouTube uses it as the video's thumbnail, and recommends an aspect ratio of 16:9.
+      youtube_thumbnail: Provide an image to show for this episode's video before it plays, if desired. It must be a JPEG or PNG at least 640 pixels wide. On YouTube it is the video's thumbnail, where 16:9 is recommended. Without one YouTube uses a frame of the video, and deleting one here leaves it in place on YouTube.
       feed_image: Optionally provide an alternate image to use for smaller display purposes.
       itunes_image: This image will be used as the cover image for this series. Image dimensions must be square.
     label:

@@ -20,7 +20,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   def details(overrides = {})
     {
       description: "Hello there", offered_description: "Hello there",
-      thumbnail_source: "none", made_for_kids: "", paid_product_placement: ""
+      made_for_kids: "", paid_product_placement: ""
     }.merge(overrides)
   end
 
@@ -182,34 +182,23 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     assert_select "#plain-text-description-card.collapse:not(.show)"
   end
 
-  test "offers the episode's image as the thumbnail when youtube takes it" do
+  test "offers a preview image to upload, apart from the cover image" do
+    create(:episode_image, episode: episode)
+
     get edit_episode_url(episode)
 
-    assert_select "select[name='#{fields}[thumbnail_source]']" do
-      assert_select "option[selected]", text: "No preview image"
-      assert_select "option[value=episode_image][disabled]"
-      assert_select "option[value=upload]", text: "An uploaded image"
+    assert_select "[name='#{fields}[thumbnail_source]']", count: 0
+    assert_select "turbo-frame#episode-form-youtube-thumbnail" do
+      assert_select "h2", text: "Preview Image"
+      assert_select "input[type=file]"
+      assert_select "img", count: 0
     end
-    assert_select "label", text: "Preview Image"
-
-    create(:episode_image, episode: episode)
-    get edit_episode_url(episode)
-
-    assert_select "option[value=episode_image]:not([disabled])", text: "The episode's cover image"
-  end
-
-  test "chooses the thumbnail" do
-    create(:episode_image, episode: episode)
-
-    save(details(thumbnail_source: "episode_image"))
-
-    assert episode.reload.youtube_config.thumbnail_episode_image?
   end
 
   test "takes an image uploaded for youtube" do
     Episode.stub_any_instance(:copy_media, true) do
       patch episode_url(episode), params: {episode: {
-        youtube_config_attributes: details(thumbnail_source: "upload"),
+        youtube_config_attributes: details,
         youtube_thumbnails_attributes: {"0" => {id: "", original_url: "s3://uploads/thumb.png", size: "1234", _destroy: ""}}
       }}
     end
@@ -218,7 +207,6 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     thumbnail = episode.reload.youtube_thumbnails.first
     assert_equal "s3://uploads/thumb.png", thumbnail.original_url
     assert thumbnail.status_created?
-    assert episode.youtube_config.thumbnail_upload?
 
     get edit_episode_url(episode)
     assert_select "turbo-frame#episode-form-youtube-thumbnail a[data-controller=polling]"
@@ -227,7 +215,6 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
 
   test "shows the thumbnail and what it would take to delete it" do
     thumbnail = create(:youtube_thumbnail, episode: episode)
-    episode.create_youtube_config!(thumbnail_source: "upload")
     marked = {"episode[youtube_thumbnails_attributes][0][id]" => thumbnail.id, "episode[youtube_thumbnails_attributes][0][_destroy]" => "1"}
 
     get edit_episode_url(episode)
@@ -254,10 +241,9 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
 
   test "shows a thumbnail youtube refused" do
     config.update_column(:publish_after, 1.week.ago)
-    create(:youtube_thumbnail, episode: episode)
-    episode.create_youtube_config!(thumbnail_source: "upload")
+    thumbnail = create(:youtube_thumbnail, episode: episode)
     create(:youtube_video, episode: episode, feed: feed, credential: credential, video_id: "vid1", status: :published,
-      thumbnail_digest: episode.youtube_config.thumbnail_digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
+      thumbnail_digest: thumbnail.digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
 
     get edit_episode_url(episode)
 
