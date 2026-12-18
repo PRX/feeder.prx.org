@@ -186,15 +186,16 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     get edit_episode_url(episode)
 
     assert_select "select[name='#{fields}[thumbnail_source]']" do
-      assert_select "option[selected]", text: "No custom thumbnail"
+      assert_select "option[selected]", text: "No preview image"
       assert_select "option[value=episode_image][disabled]"
-      assert_select "option[value=upload]", text: "An image uploaded for YouTube"
+      assert_select "option[value=upload]", text: "An uploaded image"
     end
+    assert_select "label", text: "Preview Image"
 
     create(:episode_image, episode: episode)
     get edit_episode_url(episode)
 
-    assert_select "option[value=episode_image]:not([disabled])", text: "The episode's image"
+    assert_select "option[value=episode_image]:not([disabled])", text: "The episode's cover image"
   end
 
   test "chooses the thumbnail" do
