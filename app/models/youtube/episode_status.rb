@@ -96,9 +96,9 @@ module Youtube
       meta.problem_message if meta.digest != video.metadata_digest && meta.problems.any?
     end
 
-    # Whether writing the episode's details for YouTube would get it going
-    def details_fixable?
-      details_problem.present? || video&.failure_reason == "invalidMetadata"
+    # Whether a plain text description written for the episode would get it going
+    def description_fixable?
+      (details_problem.present? || video&.failure_reason == "invalidMetadata") && youtube_episode.metadata.description_problem?
     end
 
     # Why YouTube would not take the episode's thumbnail, until it changes

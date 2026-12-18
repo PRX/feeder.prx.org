@@ -6,7 +6,7 @@ describe Youtube::EpisodeConfig do
 
   it "is valid with nothing set" do
     assert config.valid?
-    assert_nil config.title
+    assert_nil config.description
     assert_nil config.made_for_kids
   end
 
@@ -17,27 +17,20 @@ describe Youtube::EpisodeConfig do
     assert_equal config, episode.reload.youtube_config
   end
 
-  it "treats blank details as not written" do
-    config.assign_attributes(title: "  ", description: "\r\n")
+  it "treats a blank description as not written" do
+    config.description = "\r\n"
 
-    assert_nil config.title
     assert_nil config.description
   end
 
   it "tidies what was written" do
-    config.assign_attributes(title: "  On   YouTube ", description: "One\r\nTwo\n")
+    config.description = "One\r\nTwo\n"
 
-    assert_equal "On YouTube", config.title
     assert_equal "One\nTwo", config.description
   end
 
-  it "keeps the title to youtube's length" do
-    config.title = "a" * 100
-    assert config.valid?
-
-    config.title = "a" * 101
-    refute config.valid?
-    assert_equal ["Too long - use 100 characters or fewer"], config.errors[:title]
+  it "has no title of its own" do
+    refute_respond_to config, :title
   end
 
   it "counts the description in bytes" do
@@ -50,47 +43,42 @@ describe Youtube::EpisodeConfig do
   end
 
   it "refuses characters youtube does not accept" do
-    config.assign_attributes(title: "1 < 2", description: "a > b")
+    config.description = "a > b"
 
     refute config.valid?
-    assert_equal ["Can't contain < or >"], config.errors[:title]
     assert_equal ["Can't contain < or >"], config.errors[:description]
   end
 
   describe "following the episode" do
     let(:episode) { create(:episode, title: "The Title", description: "<p>Hello <b>there</b></p>") }
 
-    it "does not keep details saved as the episode's own" do
-      config.update!(title: " The  Title ", description: "Hello there\r\n")
+    it "does not keep a description saved as the episode's own" do
+      config.update!(description: "Hello there\r\n")
 
-      assert_nil config.reload.title
-      assert_nil config.description
-      assert_equal "The Title", config.default_title
+      assert_nil config.reload.description
       assert_equal "Hello there", config.default_description
     end
 
-    it "keeps details that differ from the episode's" do
-      config.update!(title: "The Title on YouTube", description: "Hello")
+    it "keeps a description that differs from the episode's" do
+      config.update!(description: "Hello")
 
-      assert_equal "The Title on YouTube", config.reload.title
-      assert_equal "Hello", config.description
+      assert_equal "Hello", config.reload.description
     end
 
-    it "does not keep what a form only showed, when the episode's own details change with it" do
-      episode.assign_attributes(title: "A New Title", description: "<p>New words</p>")
-      config.assign_attributes(title: "The Title", description: "Hello there\r\n", offered_title: "The Title", offered_description: "Hello there")
+    it "does not keep what a form only showed, when the episode's own description changes with it" do
+      episode.description = "<p>New words</p>"
+      config.assign_attributes(description: "Hello there\r\n", offered_description: "Hello there")
 
       assert config.valid?
-      assert_nil config.title
       assert_nil config.description
     end
 
-    it "does not hold up a save over details it was only shown" do
-      episode.title = "a" * 101
-      config.assign_attributes(title: "a" * 101, offered_title: "a" * 101)
+    it "does not hold up a save over a description it was only shown" do
+      episode.description = "<p>1 &lt; 2</p>"
+      config.assign_attributes(description: "1 < 2", offered_description: "1 < 2")
 
       assert config.valid?
-      assert_nil config.title
+      assert_nil config.description
     end
 
     it "offers the description with the footer of the episode's youtube feed" do

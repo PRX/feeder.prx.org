@@ -76,27 +76,37 @@ describe Youtube::Metadata do
   describe "with the episode's own youtube config" do
     let(:episode_config) { episode.build_youtube_config }
 
-    it "sends the title and description written for youtube" do
-      episode_config.assign_attributes(title: "On YouTube", description: "Watch this")
+    it "sends the plain text description written for the episode" do
+      episode_config.description = "Watch this"
 
-      assert_equal "On YouTube", meta.title
       assert_equal "Watch this", meta.description
-      assert_equal "The Title", meta.default_title
       assert_equal "Hello there", meta.default_description
+      assert_equal "The Title", meta.title
     end
 
-    it "follows the episode where nothing was written for youtube" do
-      episode_config.assign_attributes(title: "On YouTube", description: " ")
+    it "follows the episode where none was written" do
+      episode_config.description = " "
 
-      assert_equal "On YouTube", meta.title
       assert_equal "Hello there", meta.description
     end
 
-    it "fixes an episode youtube would refuse" do
-      episode.title = "a" * 101
-      episode_config.title = "Short enough"
+    it "fixes a description youtube would refuse" do
+      episode.description = "<p>1 &lt; 2</p>"
+      assert_equal %i[forbidden_characters], meta.problems
+      assert meta.description_problem?
 
-      assert_empty meta.problems
+      episode_config.description = "1 is less than 2"
+      fixed = Youtube::Metadata.new(episode, feed)
+
+      assert_empty fixed.problems
+      refute fixed.description_problem?
+    end
+
+    it "cannot fix a title youtube would refuse" do
+      episode.title = "a" * 101
+
+      assert_equal %i[title_too_long], meta.problems
+      refute meta.description_problem?
     end
 
     it "declares what the episode says over the feed's defaults" do
@@ -195,11 +205,12 @@ describe Youtube::Metadata do
 
     it "carries the episode's own details and declarations" do
       config.update!(made_for_kids: true)
-      episode.build_youtube_config(title: "On YouTube", made_for_kids: false, contains_synthetic_media: true)
+      episode.build_youtube_config(description: "Watch this", made_for_kids: false, contains_synthetic_media: true)
 
       body = meta.insert_body(privacy_status: "private")
 
-      assert_equal "On YouTube", body[:snippet][:title]
+      assert_equal "The Title", body[:snippet][:title]
+      assert_equal "Watch this", body[:snippet][:description]
       assert_equal({privacyStatus: "private", selfDeclaredMadeForKids: false, containsSyntheticMedia: true}, body[:status])
     end
 

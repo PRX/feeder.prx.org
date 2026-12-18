@@ -24,17 +24,14 @@ module Youtube
       @episode_config = episode.youtube_config
     end
 
+    # A video has its episode's title
     def title
-      @title ||= episode_config&.title.presence || default_title
+      episode.title.to_s
     end
 
+    # The plain text description written for the episode, or else its own as plain text
     def description
       @description ||= episode_config&.description.presence || default_description
-    end
-
-    # The episode's own title, which YouTube's starts from
-    def default_title
-      episode.title.to_s
     end
 
     # YouTube takes plain text, so lists, breaks and links are written out.
@@ -78,6 +75,11 @@ module Youtube
         found << :description_too_long if description.bytesize > MAX_DESCRIPTION_BYTES
         found << :forbidden_characters if title.match?(FORBIDDEN) || description.match?(FORBIDDEN)
       end
+    end
+
+    # Whether a plain text description would have to be written for YouTube to take it
+    def description_problem?
+      description.bytesize > MAX_DESCRIPTION_BYTES || description.match?(FORBIDDEN)
     end
 
     def problem_message

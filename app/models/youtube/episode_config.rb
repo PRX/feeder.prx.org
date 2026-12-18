@@ -8,24 +8,22 @@ module Youtube
     # Declared for each video. Left nil, the feed's default stands.
     DECLARATIONS = %i[made_for_kids contains_synthetic_media paid_product_placement].freeze
 
-    # What a form showed for the title and description when the episode had
-    # none of its own for YouTube
-    attr_accessor :offered_title, :offered_description
+    # What a form showed for the description when the episode had none of
+    # its own in plain text
+    attr_accessor :offered_description
 
     belongs_to :episode, -> { with_deleted }, class_name: "::Episode", inverse_of: :youtube_config
 
     # The image a video shows. With none, YouTube picks a frame of the video.
     enum :thumbnail_source, {none: "none", episode_image: "episode_image", upload: "upload"}, prefix: :thumbnail, validate: true
 
-    # Left blank, the episode's own are used
-    normalizes :title, with: ->(title) { title.squish.presence }
+    # Left blank, the episode's own is used
     normalizes :description, with: ->(description) { description.gsub("\r\n", "\n").strip.presence }
 
     before_validation :follow_episode
 
     validates :episode_id, uniqueness: true
-    validates :title, length: {maximum: Youtube::Metadata::MAX_TITLE_CHARS}
-    validates :title, :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
+    validates :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
     validate :description_must_fit
 
     # The image the episode's videos are to show, once it is processed and
@@ -47,21 +45,16 @@ module Youtube
       Digest::SHA256.hexdigest(image.url) if image
     end
 
-    # What the episode itself gives YouTube, which a form starts from
-    def default_title
-      defaults.default_title.squish
-    end
-
+    # The episode's own description as plain text, which a form starts from
     def default_description
       defaults.default_description.gsub("\r\n", "\n").strip
     end
 
     private
 
-    # Details saved as they were offered go on following the episode, even
-    # where the same save changes the episode's own
+    # A description saved as it was offered goes on following the episode,
+    # even where the same save changes the episode's own
     def follow_episode
-      self.title = nil if [default_title, offered_title.to_s.squish].include?(title)
       self.description = nil if [default_description, offered_description.to_s.gsub("\r\n", "\n").strip].include?(description)
     end
 

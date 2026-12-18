@@ -237,12 +237,26 @@ describe Youtube::EpisodeStatus do
       episode.update_column(:title, "a" * 101)
 
       assert_equal "The title is longer than YouTube's 100 characters", status.details_problem
-      assert status.details_fixable?
+      refute status.description_fixable?
 
-      episode.create_youtube_config!(title: "Short enough")
+      episode.update_column(:title, "Short enough")
 
       assert_nil status.details_problem
-      refute status.details_fixable?
+    end
+
+    it "can be fixed by a plain text description when the episode's own was not sent" do
+      video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
+      video.update!(metadata_digest: Youtube::Metadata.new(episode, feed).digest)
+
+      episode.update_column(:description, "<p>1 &lt; 2</p>")
+
+      assert_match(/has a < or >/, status.details_problem)
+      assert status.description_fixable?
+
+      episode.create_youtube_config!(description: "1 is less than 2")
+
+      assert_nil status.details_problem
+      refute status.description_fixable?
     end
 
     it "says why a thumbnail was not set, until it is changed" do
@@ -258,12 +272,15 @@ describe Youtube::EpisodeStatus do
       assert_nil status.thumbnail_error
     end
 
-    it "can be fixed by details written for youtube when they stopped the upload" do
-      video = create_video(failure_reason: "invalidMetadata", last_error: "The title is too long")
-      assert status.details_fixable?
+    it "can be fixed by a plain text description when the episode's own stopped the upload" do
+      video = create_video(failure_reason: "invalidMetadata", last_error: "The description has a < or >")
+      refute status.description_fixable?
+
+      episode.update_column(:description, "<p>1 &lt; 2</p>")
+      assert status.description_fixable?
 
       video.update!(failure_reason: "sourceMissing")
-      refute status.details_fixable?
+      refute status.description_fixable?
     end
 
     it "can be replaced when it is outdated, missing or failed" do

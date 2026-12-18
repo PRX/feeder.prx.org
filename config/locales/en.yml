@@ -387,9 +387,6 @@ en:
               less_than_or_equal_to: must be under 50 megabytes
         youtube/episode_config:
           attributes:
-            title:
-              too_long: Too long - use %{count} characters or fewer
-              forbidden_characters: Can't contain < or >
             description:
               too_long: Too long - use 5,000 characters or fewer
               forbidden_characters: Can't contain < or >
@@ -423,8 +420,7 @@ en:
         notify_subscribers: Notify channel subscribers of new videos
         publish_enabled: Enable publishing to YouTube
       youtube/episode_config:
-        title: YouTube Title
-        description: YouTube Description
+        description: Plain Text Description
         thumbnail_source: YouTube Thumbnail
         made_for_kids: "YouTube: made for kids"
         contains_synthetic_media: "YouTube: altered or synthetic content"
@@ -860,7 +856,7 @@ en:
       removed_sections: "Sections marked for removal are still in this video:"
       to_the_end: end
       details_problem: "Not updated on YouTube: %{problem}."
-      fix_details: Write a title and description for YouTube
+      fix_description: Write a plain text description
       thumbnail_error: "Thumbnail not set: %{error}"
       failed_reason: YouTube could not process the video (%{reason}).
       rejected_reason: YouTube rejected the video (%{reason}).
@@ -925,12 +921,10 @@ en:
         made_for_kids: Declare this episode's video on YouTube as made for kids. YouTube requires this to be set for every video.
         contains_synthetic_media: Disclose on YouTube that this episode's video contains realistic altered or synthetic content.
         paid_product_placement: Declare on YouTube that this episode's video contains paid promotion, such as product placement, sponsorships or endorsements.
-    form_youtube_details:
-      title: YouTube Title and Description
-      hint: YouTube is given the episode's title, and its description as plain text. Change either one here to give the video its own. Left as it is, it goes on following the episode.
+    form_youtube_description:
+      title: Plain Text Description
       help:
-        title: The video's title on YouTube, up to 100 characters without &lt; or &gt;.
-        description: The video's description on YouTube, as plain text up to 5,000 characters without &lt; or &gt;.
+        description: The description of this episode's video on YouTube, which can't show HTML. It starts as the description above with its lists and links written out, and follows it until you change it here. Up to 5,000 characters, without &lt; or &gt;.
     form_youtube_thumbnail:
       sources:
         none: No custom thumbnail
