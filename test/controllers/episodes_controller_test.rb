@@ -24,7 +24,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select ".card", text: /Content Declarations/ do
       assert_select "select", count: 4
-      assert_select "select[name='episode[explicit_option]']"
+      assert_select "select[name='episode[explicit_option]'] option[selected][value=inherit]", text: "Use the podcast's setting (Explicit)"
       assert_select "select[name='episode[ai_content]'] option[selected]", text: "Use the podcast's setting (Not declared)"
       assert_select "select[name='episode[made_for_kids]'] option[selected]", text: "Use the podcast's setting (No)"
       assert_select "select[name='episode[paid_product_placement]'] option[selected]", text: "Use the podcast's setting (Not declared)"

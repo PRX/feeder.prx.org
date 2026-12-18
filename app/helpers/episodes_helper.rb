@@ -9,9 +9,12 @@ module EpisodesHelper
     Episode::VALID_ITUNES_TYPES.map { |val| [I18n.t("helpers.label.episode.itunes_types.#{val}"), val] }
   end
 
-  def episode_explicit_options
+  # inherit follows the podcast, whose own value is named
+  def episode_explicit_options(episode)
+    podcast_value = I18n.t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")
+
     ["inherit"].concat(Podcast::VALID_EXPLICITS).map do |val|
-      [I18n.t("helpers.label.episode.explicit_options.#{val}"), val]
+      [I18n.t("helpers.label.episode.explicit_options.#{val}", podcast_value: podcast_value), val]
     end
   end
 

@@ -7,7 +7,7 @@
       <div class="row">
         <div class="col-12 col-md-6 mb-4">
           <div class="form-floating input-group">
-            <%= form.select :explicit_option, episode_explicit_options %>
+            <%= form.select :explicit_option, episode_explicit_options(episode) %>
             <%= form.label :explicit_option %>
             <%= field_help_text t("episodes.form_main.help.explicit", podcast_value: t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")) %>
           </div>

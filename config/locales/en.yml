@@ -449,7 +449,7 @@ en:
         declarations:
           inherit: Use the podcast's setting (%{podcast_value})
         explicit_options:
-          inherit: Inherit
+          inherit: Use the podcast's setting (%{podcast_value})
           false: Clean
           true: Explicit
         item_guid: GUID
