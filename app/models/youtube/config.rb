@@ -21,6 +21,11 @@ module Youtube
 
     before_save :reset_publish_after, if: :publishing_started?
 
+    # Videos are published in their own job, which RSS never waits on
+    def sync_blocks_rss
+      false
+    end
+
     # Only episodes released from now on are published, not the back catalog
     def reset_publish_after
       self.publish_after = Time.current

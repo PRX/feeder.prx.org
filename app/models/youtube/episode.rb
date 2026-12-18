@@ -154,6 +154,15 @@ module Youtube
       Integrations::EpisodeDeliveryStatus.measure_asset_processing_duration(delivery_statuses)
     end
 
+    # Since when the video has had work left: the first status after it was
+    # last delivered
+    def undelivered_since
+      statuses = delivery_statuses.reorder(nil)
+      delivered_at = statuses.where(delivered: true).maximum(:created_at)
+      statuses = statuses.where("created_at > ?", delivered_at) if delivered_at
+      statuses.where(delivered: [false, nil]).minimum(:created_at)
+    end
+
     # The file published to YouTube
     def source
       feeder_episode.youtube_source
@@ -307,6 +316,7 @@ module Youtube
     # Take in YouTube's copy of the video. It returns none for one that is
     # gone.
     def record_remote(resource)
+      was = status
       upload = resource&.dig("status", "uploadStatus")
 
       if upload.nil? || upload == "deleted"
@@ -321,6 +331,8 @@ module Youtube
         else increment_asset_wait!
         end
       end
+
+      log_error_state if error_state? && status != was
     end
 
     def increment_asset_wait!
@@ -353,6 +365,18 @@ module Youtube
         external_show_id: channel_id,
         external_id: video_id,
         api_response: response
+      )
+    end
+
+    # Nothing comes back for these, so they are logged when they are found
+    def log_error_state
+      Rails.logger.error(
+        "YouTube video #{status}",
+        feed_id: feed&.id,
+        episode_id: feeder_episode.id,
+        youtube_channel_id: channel_id,
+        youtube_video_id: video.video_id,
+        reason: failure_reason || rejection_reason
       )
     end
 

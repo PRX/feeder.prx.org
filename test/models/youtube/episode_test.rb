@@ -284,6 +284,50 @@ describe Youtube::Episode do
     assert current_status.present?
   end
 
+  describe "#undelivered_since" do
+    it "is nothing without a delivery status, or once delivered" do
+      assert_nil episode.undelivered_since
+
+      create_video
+      assert_nil episode.undelivered_since
+    end
+
+    it "is when the video first had work left" do
+      create_video(video_id: nil, status: :pending)
+      Youtube::EpisodeDeliveryStatus.where(episode_id: feeder_episode.id).update_all(created_at: 3.hours.ago)
+      episode.video.update!(video_id: "vid1")
+      episode.mark_as_uploaded!(resource("uploadStatus" => "uploaded"))
+      episode.record_remote(resource("uploadStatus" => "uploaded"))
+
+      assert_in_delta 3.hours.ago, episode.undelivered_since, 5.seconds
+    end
+
+    it "starts again after the video was last delivered" do
+      video = create_video
+      Youtube::EpisodeDeliveryStatus.where(episode_id: feeder_episode.id).update_all(created_at: 3.hours.ago)
+
+      video.update!(metadata_digest: "an-older-digest")
+      episode.reload.sync_delivery_status!
+
+      assert_in_delta Time.current, episode.undelivered_since, 5.seconds
+    end
+  end
+
+  it "logs a video that youtube failed, rejected or lost, when it finds out" do
+    create_video
+
+    logs = capture_json_logs do
+      episode.record_remote(resource("uploadStatus" => "rejected", "rejectionReason" => "duplicate"))
+      episode.record_remote(resource("uploadStatus" => "rejected", "rejectionReason" => "duplicate"))
+    end
+
+    assert_equal ["YouTube video rejected"], logs.map { |line| line["msg"] }
+    assert_equal 50, logs.first["level"]
+    assert_equal "duplicate", logs.first["reason"]
+    assert_equal "vid1", logs.first["youtube_video_id"]
+    assert_equal feeder_episode.id, logs.first["episode_id"]
+  end
+
   describe "where the episode stands in its feed" do
     it "is live once released" do
       assert episode.live?

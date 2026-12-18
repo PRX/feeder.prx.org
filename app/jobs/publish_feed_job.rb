@@ -28,7 +28,6 @@ class PublishFeedJob < ApplicationJob
     podcast.feeds.each do |feed|
       feed.integration_types.each { |integration| publish_integration(podcast, feed, integration) }
       publish_apple_hls(podcast, feed)
-      publish_youtube(podcast, feed)
     end
 
     # After integrations, publish RSS, if appropriate
@@ -75,6 +74,13 @@ class PublishFeedJob < ApplicationJob
       else
         Rails.logger.info("Apple publishing timed out, continuing to RSS", context)
       end
+    rescue Youtube::DeliveryUnfinishedError => e
+      # The videos are brought in line in their own job, which RSS never waits on
+      # Marking the integration as errored has the pipeline come back for them
+      PublishingPipelineState.error_integration!(podcast)
+
+      # Log at the error's specified level (INFO, WARN, or ERROR)
+      e.log_error!
     rescue => e
       Rails.logger.error("Integration feed publish failed", context.merge(error: e))
       PublishingPipelineState.error_integration!(podcast)
@@ -107,32 +113,6 @@ class PublishFeedJob < ApplicationJob
       end
     rescue => e
       Rails.logger.error("Apple HLS publish failed", context.merge(error: e))
-      PublishingPipelineState.error_integration!(podcast)
-    end
-  end
-
-  # Uploads run in their own jobs and YouTube takes time to process them, so
-  # like an Apple timeout, unfinished videos mark the integration as errored
-  # and the pipeline's retry comes back for them.
-  def publish_youtube(podcast, feed)
-    return unless feed.publish_youtube?
-
-    context = {feed_id: feed.id, youtube_channel_id: feed.youtube_channel_feed_binding.channel_id}
-
-    Rails.logger.tagged("youtube", "feed:#{feed.id}") do
-      Rails.logger.info("Starting YouTube publish", context)
-      publisher = Youtube::Publisher.new(feed)
-      videos = publisher.publish!
-      unfinished = publisher.unfinished
-
-      if unfinished.any?
-        Rails.logger.info("YouTube publish has unfinished videos", context.merge(videos: videos.size, unfinished: unfinished.size))
-        PublishingPipelineState.error_integration!(podcast)
-      else
-        Rails.logger.info("Completed YouTube publish", context.merge(videos: videos.size))
-      end
-    rescue => e
-      Rails.logger.error("YouTube publish failed", context.merge(error: e))
       PublishingPipelineState.error_integration!(podcast)
     end
   end

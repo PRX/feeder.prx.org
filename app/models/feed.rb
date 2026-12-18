@@ -78,8 +78,9 @@ class Feed < ApplicationRecord
     #   a la "where's my episode?" publish tracking
   end
 
+  # YouTube takes its files from storage, so it needs no drafts in the feed
   def serve_drafts
-    private? && integration_types.any? { |integration| publish_integration?(integration) }
+    private? && (integration_types - [:youtube]).any? { |integration| publish_integration?(integration) }
   end
 
   def sync_log(integration)

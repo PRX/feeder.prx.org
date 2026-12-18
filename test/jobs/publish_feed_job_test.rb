@@ -342,6 +342,8 @@ describe PublishFeedJob do
   end
 
   describe "publishing YouTube" do
+    include ActiveJob::TestHelper
+
     let(:podcast) { create(:podcast) }
     let(:youtube_feed) do
       feed = podcast.default_feed
@@ -350,132 +352,181 @@ describe PublishFeedJob do
       feed.reload
     end
     let(:calls) { [] }
+    let(:videos_url) { "https://youtube.googleapis.com/youtube/v3/videos" }
+    let(:json) { {"Content-Type" => "application/json"} }
 
-    def publish_youtube_feed(error: nil)
-      # stub_any_instance calls this as the publisher, so calls is a local
-      published = calls
-      publisher = -> {
-        published << :youtube
-        raise error if error
-        [Youtube::Video.new]
-      }
+    def create_video(**attrs)
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      defaults = {video_id: "vid1", metadata_digest: Youtube::Metadata.new(episode, youtube_feed).digest}
+      create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential, **defaults.merge(attrs))
+    end
+
+    # Run the pipeline for the feed, without building its RSS
+    def run_pipeline(queue_item = PublishingPipelineState.start_pipeline!(podcast))
       capture_json_logs do
         podcast.stub(:feeds, [youtube_feed]) do
-          Youtube::Publisher.stub_any_instance(:publish!, publisher) do
-            job.stub(:publish_rss, ->(*) { calls << :rss }) do
-              queue_item = PublishingPipelineState.start_pipeline!(podcast)
-              job.perform(podcast, queue_item)
-            end
+          job.stub(:publish_rss, ->(*) { calls << :rss }) do
+            job.perform(podcast, queue_item)
           end
         end
       end
     end
 
-    it "publishes the feed's videos with the pipeline" do
-      logs = publish_youtube_feed
-
-      assert_equal [:youtube, :rss], calls
-      assert PublishingPipelineState.complete?(podcast)
-      assert_empty PublishingPipelineState.latest_failed_podcasts
-      start = logs.find { |line| line["msg"] == "Starting YouTube publish" }
-      assert_includes start["tags"], "feed:#{youtube_feed.id}"
+    # What Podcast.release! does every five minutes
+    def retry_pipeline
+      PublishingPipelineState.retry_failed_pipelines!
+      run_pipeline(PublishingQueueItem.current_unfinished_item(podcast))
     end
 
-    it "has the pipeline come back while a video is on its way" do
-      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
-      create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
-        video_id: "vid1", status: "processing", uploaded_at: 1.minute.ago)
+    def run_publish_job
+      perform_enqueued_jobs(only: Youtube::PublishJob)
+    end
 
-      logs = publish_youtube_feed
+    def pipeline_statuses
+      PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
+    end
 
-      assert_equal [:youtube, :rss], calls
-      statuses = PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
-      assert_includes statuses, "error_integration"
+    def status(video)
+      video.reload.youtube_episode.status
+    end
+
+    it "is one of the feed's integrations" do
+      assert_equal [:youtube], youtube_feed.integration_types
+    end
+
+    it "has nothing to do for a feed whose videos are all in order" do
+      create_video(status: "published", privacy_status: "public")
+
+      run_pipeline
+
+      assert_equal [:rss], calls
+      assert_includes pipeline_statuses, "published_integration"
+      assert PublishingPipelineState.complete?(podcast)
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+    end
+
+    it "starts a job for videos with work left, and has the pipeline come back" do
+      create_video(status: "processing", uploaded_at: 1.minute.ago)
+
+      logs = run_pipeline
+
+      # youtube is only asked by the job, so RSS never waits on it
+      assert_equal [:rss], calls
+      assert_not_requested :any, /googleapis/
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_includes pipeline_statuses, "error_integration"
       assert PublishingPipelineState.complete?(podcast)
       assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
-      waiting = logs.find { |line| line["msg"] == "YouTube publish has unfinished videos" }
-      assert_equal 1, waiting["unfinished"]
-      refute logs.any? { |line| line["msg"] == "YouTube publish failed" }
+      unfinished = logs.find { |line| line["msg"] == "YouTube videos unfinished" }
+      assert_equal 30, unfinished["level"]
+      assert_includes unfinished["tags"], "integration:youtube"
+      refute logs.any? { |line| line["msg"] == "Integration feed publish failed" }
+    end
+
+    it "starts a job for an episode that is due a video" do
+      youtube_feed.youtube_config.update_column(:publish_after, 1.week.ago)
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+
+      run_pipeline
+
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_nil episode.youtube_video(youtube_feed.youtube_channel_feed_binding.channel_id)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+      run_publish_job
+
+      assert episode.youtube_video(youtube_feed.youtube_channel_feed_binding.channel_id)
+      assert_enqueued_with(job: Youtube::UploadVideoJob)
+    end
+
+    it "does not come back for a video that youtube rejected" do
+      create_video(status: "rejected", rejection_reason: "duplicate")
+
+      run_pipeline
+
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+      assert_empty PublishingPipelineState.latest_failed_podcasts
     end
 
     it "records an unexpected YouTube failure and still publishes RSS" do
-      logs = publish_youtube_feed(error: StandardError.new("unexpected"))
+      logs = Youtube::Publisher.stub_any_instance(:mark_deliveries!, -> { raise StandardError.new("unexpected") }) do
+        run_pipeline
+      end
 
-      assert_equal [:youtube, :rss], calls
-      statuses = PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
-      assert_includes statuses, "error_integration"
+      assert_equal [:rss], calls
+      assert_includes pipeline_statuses, "error_integration"
       assert PublishingPipelineState.complete?(podcast)
-      assert logs.any? { |line| line["msg"] == "YouTube publish failed" }
+      assert logs.any? { |line| line["msg"] == "Integration feed publish failed" }
     end
 
     it "is retried by the pipeline until the video is live" do
-      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
-      video = create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
-        video_id: "vid1", status: "processing", privacy_status: "private", uploaded_at: 1.minute.ago)
-      videos_url = "https://youtube.googleapis.com/youtube/v3/videos"
-      json = {"Content-Type" => "application/json"}
+      video = create_video(status: "processing", privacy_status: "private", uploaded_at: 1.minute.ago)
       listed = ->(upload_status) {
         {status: 200, headers: json, body: {items: [{id: "vid1", snippet: {categoryId: "22"}, status: {uploadStatus: upload_status, privacyStatus: "private"}}]}.to_json}
       }
       stub_request(:get, videos_url).with(query: hash_including({})).to_return(listed.call("uploaded"), listed.call("processed"))
       stub_request(:put, videos_url).with(query: hash_including({})).to_return(status: 200, headers: json, body: {id: "vid1", status: {}}.to_json)
 
-      podcast.stub(:feeds, [youtube_feed]) do
-        job.stub(:publish_rss, ->(*) { calls << :rss }) do
-          job.perform(podcast, PublishingPipelineState.start_pipeline!(podcast))
+      run_pipeline
+      run_publish_job
 
-          assert_equal :processing, video.reload.youtube_episode.status
-          assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+      assert_equal :processing, status(video)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
 
-          # what Podcast.release! does every five minutes
-          PublishingPipelineState.retry_failed_pipelines!
-          job.perform(podcast, PublishingQueueItem.current_unfinished_item(podcast))
-        end
-      end
+      retry_pipeline
+      run_publish_job
 
-      assert_equal [:rss, :rss], calls
-      assert_equal :published, video.reload.youtube_episode.status
+      assert_equal :published, status(video)
+      assert video.youtube_episode.delivery_status.delivered?
+      # the pipeline finds out on its next run
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+      retry_pipeline
+
+      assert_equal [:rss, :rss, :rss], calls
       assert PublishingPipelineState.complete?(podcast)
       assert_empty PublishingPipelineState.latest_failed_podcasts
+      assert_no_enqueued_jobs only: Youtube::PublishJob
     end
 
-    it "publishes RSS and comes back for a video that cannot be updated yet" do
-      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
-      video = create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential,
-        video_id: "vid1", status: "ready", privacy_status: "private")
-      videos_url = "https://youtube.googleapis.com/youtube/v3/videos"
+    it "keeps coming back for a video that cannot be updated yet" do
+      video = create_video(status: "ready", privacy_status: "private")
       stub_request(:get, videos_url).with(query: hash_including({}))
-        .to_return(status: 403, body: {error: {message: "Quota used up", errors: [{reason: "quotaExceeded"}]}}.to_json, headers: {"Content-Type" => "application/json"})
+        .to_return(status: 403, body: {error: {message: "Quota used up", errors: [{reason: "quotaExceeded"}]}}.to_json, headers: json)
 
-      podcast.stub(:feeds, [youtube_feed]) do
-        job.stub(:publish_rss, ->(*) { calls << :rss }) do
-          job.perform(podcast, PublishingPipelineState.start_pipeline!(podcast))
-        end
-      end
+      run_pipeline
+      run_publish_job
 
-      assert_equal [:rss], calls
-      statuses = PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
-      assert_includes statuses, "error_integration"
-      assert PublishingPipelineState.complete?(podcast)
-      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
-      assert_equal :ready, video.reload.youtube_episode.status
+      assert_equal :ready, status(video)
       assert_match(/quotaExceeded/, video.last_error)
+
+      retry_pipeline
+
+      assert_equal [:rss, :rss], calls
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
     end
 
     it "skips feeds that are not publishing to YouTube" do
       youtube_feed.youtube_config.update!(publish_enabled: false)
+      create_video(status: "processing")
 
-      publish_youtube_feed
+      run_pipeline
 
       assert_equal [:rss], calls
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+      assert_empty PublishingPipelineState.latest_failed_podcasts
     end
 
     it "skips feeds whose channel needs reconnecting" do
       youtube_feed.youtube_channel_feed_binding.credential.mark_revoked!
+      create_video(status: "processing")
 
-      publish_youtube_feed
+      run_pipeline
 
       assert_equal [:rss], calls
+      assert_no_enqueued_jobs only: Youtube::PublishJob
     end
   end
 
