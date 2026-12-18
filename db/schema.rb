@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_18_000008) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000009) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -698,9 +698,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000008) do
   end
 
   create_table "youtube_episode_configs", force: :cascade do |t|
+    t.string "category_id"
     t.datetime "created_at", null: false
     t.text "description"
     t.bigint "episode_id", null: false
+    t.jsonb "playlist_ids", default: {}, null: false
+    t.string "privacy_status"
     t.datetime "updated_at", null: false
     t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
   end
@@ -719,6 +722,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000008) do
     t.string "job_id"
     t.text "last_error"
     t.string "metadata_digest"
+    t.string "playlist_id"
     t.string "playlist_item_id"
     t.datetime "published_at"
     t.datetime "retry_after"

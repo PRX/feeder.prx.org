@@ -13,11 +13,22 @@ module Youtube
     # Left blank, the episode's own is used
     normalizes :description, with: ->(description) { description.gsub("\r\n", "\n").strip.presence }
 
+    # Left blank, the feed's are used. Playlists are a channel's, so they are
+    # kept by channel id.
+    normalizes :privacy_status, :category_id, with: ->(value) { value.to_s.strip.presence }
+    normalizes :playlist_ids, with: ->(ids) { ids.to_h.transform_values { |id| id.to_s.strip }.compact_blank }, apply_to_nil: true
+
     before_validation :follow_episode
 
     validates :episode_id, uniqueness: true
+    validates :privacy_status, inclusion: {in: Youtube::Config::PRIVACY_STATUSES}, allow_nil: true
     validates :description, format: {without: Youtube::Metadata::FORBIDDEN, message: :forbidden_characters}
     validate :description_must_fit
+
+    # The playlist chosen for the episode's video on a channel
+    def playlist_id(channel_id)
+      playlist_ids[channel_id].presence
+    end
 
     # The episode's own description as plain text, which a form starts from
     def default_description

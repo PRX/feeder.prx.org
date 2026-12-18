@@ -9,6 +9,28 @@ describe Youtube::EpisodeConfig do
     assert_nil config.description
   end
 
+  it "leaves visibility, category and playlists to the feed unless they are chosen" do
+    config.assign_attributes(privacy_status: "", category_id: " ", playlist_ids: {"UC1" => "", "UC2" => " PL2 "})
+
+    assert config.valid?
+    assert_nil config.privacy_status
+    assert_nil config.category_id
+    assert_equal({"UC2" => "PL2"}, config.playlist_ids)
+    assert_equal "PL2", config.playlist_id("UC2")
+    assert_nil config.playlist_id("UC1")
+
+    config.playlist_ids = nil
+    assert_equal({}, config.playlist_ids)
+  end
+
+  it "only has the visibilities youtube does" do
+    config.privacy_status = "unlisted"
+    assert config.valid?
+
+    config.privacy_status = "hidden"
+    refute config.valid?
+  end
+
   it "belongs to one episode" do
     config.save!
 

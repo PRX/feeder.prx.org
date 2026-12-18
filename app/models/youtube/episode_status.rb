@@ -136,7 +136,7 @@ module Youtube
         :outdated
       elsif state == :ready && episode.published? && Youtube::Quota.exhausted?(:queries)
         :waiting_for_quota
-      elsif state == :published && youtube_episode.privacy_status == "private" && config.privacy_status != "private"
+      elsif state == :published && youtube_episode.privacy_status == "private" && youtube_episode.live_privacy != "private"
         # made private on YouTube itself, which feeder leaves alone
         :archived
       else

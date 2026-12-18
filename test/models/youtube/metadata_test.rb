@@ -238,6 +238,17 @@ describe Youtube::Metadata do
       assert_equal({privacyStatus: "private", selfDeclaredMadeForKids: false, containsSyntheticMedia: true}, body[:status])
     end
 
+    it "has the category chosen for the episode over its feed's" do
+      config.update!(category_id: "22")
+      digest = meta.digest
+
+      episode.build_youtube_config(category_id: "24")
+      own = Youtube::Metadata.new(episode, feed)
+
+      assert_equal "24", own.insert_body(privacy_status: "private")[:snippet][:categoryId]
+      refute_equal digest, own.digest
+    end
+
     it "leaves the category to youtube when none is chosen" do
       refute meta.insert_body(privacy_status: "public")[:snippet].key?(:categoryId)
     end

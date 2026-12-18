@@ -300,11 +300,11 @@ module Youtube
       ApplicationJob.s3_client.get_object(bucket: ENV["FEEDER_STORAGE_BUCKET"], key: image.path).body.read
     end
 
-    # The feed's privacy choice applies when a video goes live, and not to
-    # one that already has
+    # The privacy chosen for the episode, or else its feed, applies when a
+    # video goes live, and not to one that already has
     def go_live(episode)
       video = episode.video
-      privacy = config.privacy_status
+      privacy = episode.live_privacy
       details = episode.details_changed?
 
       if episode.privacy_status != privacy || details
@@ -367,11 +367,11 @@ module Youtube
       return if video.playlist_item_id.blank?
 
       api.remove_from_playlist(video.playlist_item_id)
-      video.update!(playlist_item_id: nil)
+      video.update!(playlist_item_id: nil, playlist_id: nil)
     rescue Youtube::ApiError => error
       raise unless error.reason == "playlistItemNotFound"
 
-      video.update!(playlist_item_id: nil)
+      video.update!(playlist_item_id: nil, playlist_id: nil)
     end
 
     # One update for everything that differs. Without a privacy to set, the
@@ -395,15 +395,18 @@ module Youtube
       true
     end
 
+    # A video in another playlist than the one chosen now is moved
     def add_to_playlist(episode)
       video = episode.video
       return if wait_for_quota?(video)
 
-      video.update!(playlist_item_id: api.add_to_playlist(binding.playlist_id, video.video_id), **CLEARED)
+      playlist_id = episode.playlist_id
+      remove_from_playlist(video)
+      video.update!(playlist_item_id: api.add_to_playlist(playlist_id, video.video_id), playlist_id: playlist_id, **CLEARED)
     rescue Youtube::ApiError => error
       raise unless error.reason == "videoAlreadyInPlaylist"
 
-      video.update!(playlist_item_id: api.playlist_item_id(binding.playlist_id, video.video_id), **CLEARED)
+      video.update!(playlist_item_id: api.playlist_item_id(playlist_id, video.video_id), playlist_id: playlist_id, **CLEARED)
     end
 
     def record_error(episode, video, error)

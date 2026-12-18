@@ -418,6 +418,8 @@ en:
         publish_enabled: Enable publishing to YouTube
       youtube/episode_config:
         description: Plain Text Description
+        privacy_status: Visibility
+        category_id: Category
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -920,6 +922,18 @@ en:
         ai_content: Declare whether this episode uses AI-generated content, in whole or in part, such as narration, voices or music. The answer goes in your feeds as a <code>podcast:txt</code> tag for this episode. Where its video is published to YouTube, it is also disclosed there as altered or synthetic content.
         made_for_kids: Declare whether this episode is made for kids. Where its video is published to YouTube, it is declared there, which YouTube requires for every video.
         paid_product_placement: Declare whether this episode contains paid promotion, such as product placement, sponsorships or endorsements. Where its video is published to YouTube, it is declared there.
+    form_youtube:
+      title: YouTube
+      inherit: Use the feed's setting
+      inherit_value: Use the feed's setting (%{value})
+      none: None
+      playlist: Playlist
+      playlist_on: Playlist on %{channel}
+      lookup_failed: Failed to load playlists and categories from YouTube.
+      help:
+        playlist: Add this episode's video to another of the channel's playlists than its feed's. A video already in a playlist is moved.
+        category_id: Give this episode's video another YouTube category than its feed's.
+        privacy_status: Who can see this episode's video on YouTube once the episode is released, where that differs from its feed's. It is set as the video goes live. After that, change it on YouTube.
     form_youtube_description:
       title: Plain Text Description
       help:

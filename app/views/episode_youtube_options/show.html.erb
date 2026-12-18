@@ -1,0 +1,6 @@
+<%= turbo_frame_tag "episode-form-youtube-options" do %>
+  <%= fields_for "episode[youtube_config_attributes]", @config do |fields| %>
+    <%= render "episodes/youtube_option_fields", episode: @episode, config: @config, fields: fields,
+          playlists: @playlists, categories: @categories, loading: false, lookup_failed: @lookup_failed %>
+  <% end %>
+<% end %>

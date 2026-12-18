@@ -323,6 +323,19 @@ describe Youtube::Publisher do
       assert_equal "public", facade(video).privacy_status
     end
 
+    it "makes it as visible as was chosen for the episode" do
+      episode.create_youtube_config!(privacy_status: "unlisted")
+      video = create_video(status: "ready", privacy_status: "private")
+      stub_list(resource(video))
+      update = stub_update(part: "status") { |req| JSON.parse(req.body).dig("status", "privacyStatus") == "unlisted" }
+
+      publisher.publish!
+
+      assert_requested update
+      assert_equal :published, status(video)
+      assert_equal "unlisted", facade(video).privacy_status
+    end
+
     it "keeps a scheduled episode's video private" do
       episode.update_column(:published_at, 1.day.from_now)
       video = create_video(status: "ready", privacy_status: "private")
@@ -355,6 +368,7 @@ describe Youtube::Publisher do
       assert_requested insert
       assert_equal :published, status(video)
       assert_equal "item-1", video.playlist_item_id
+      assert_equal "PL1", video.playlist_id
 
       Youtube::Publisher.new(feed.reload).publish!
       assert_requested insert, times: 1
@@ -386,6 +400,41 @@ describe Youtube::Publisher do
       assert video.waiting?
       assert_equal "playlistNotFound: No playlist", video.last_error
       assert_nil video.playlist_item_id
+    end
+
+    it "adds the video to the playlist chosen for the episode" do
+      binding.update_columns(playlist_id: "PL1")
+      episode.create_youtube_config!(playlist_ids: {"UC1" => "PL2"})
+      video = create_video
+      insert = stub_request(:post, playlist_items_url).with(query: {part: "snippet"}) { |req|
+        JSON.parse(req.body).dig("snippet", "playlistId") == "PL2"
+      }.to_return(status: 200, body: {id: "item-2"}.to_json, headers: json)
+
+      publisher.publish!
+
+      assert_requested insert
+      assert_equal "item-2", video.reload.playlist_item_id
+      assert_equal "PL2", video.playlist_id
+    end
+
+    it "moves a video when another playlist is chosen for its episode" do
+      binding.update_columns(playlist_id: "PL1")
+      video = create_video(playlist_item_id: "item-1", playlist_id: "PL1")
+      episode.create_youtube_config!(playlist_ids: {"UC1" => "PL2"})
+      removal = stub_request(:delete, playlist_items_url).with(query: {id: "item-1"}).to_return(status: 204, body: "", headers: json)
+      insert = stub_request(:post, playlist_items_url).with(query: {part: "snippet"}) { |req|
+        JSON.parse(req.body).dig("snippet", "playlistId") == "PL2"
+      }.to_return(status: 200, body: {id: "item-2"}.to_json, headers: json)
+
+      publisher.publish!
+
+      assert_requested removal
+      assert_requested insert
+      assert_equal "item-2", video.reload.playlist_item_id
+      assert_equal "PL2", video.playlist_id
+
+      Youtube::Publisher.new(feed.reload).publish!
+      assert_requested insert, times: 1
     end
 
     it "adds a published video to a playlist chosen later" do

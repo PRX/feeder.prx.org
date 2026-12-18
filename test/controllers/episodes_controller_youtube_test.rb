@@ -40,6 +40,55 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     assert_select "a[href='#{episode_path(episode)}/youtube']", count: 0
   end
 
+  test "has a card for the youtube options of an episode that goes to a channel" do
+    config.update!(privacy_status: "public")
+    episode.create_youtube_config!(category_id: "24", playlist_ids: {"UC1" => "PL2"})
+
+    get edit_episode_url(episode)
+
+    assert_select ".card", text: /YouTube/ do
+      assert_select "select[name='#{fields}[privacy_status]']" do
+        assert_select "option[value=''][selected]", text: "Use the feed's setting (Public)"
+        assert_select "option[value=unlisted]", text: "Unlisted"
+      end
+      assert_select "label", text: "Visibility"
+      assert_select "turbo-frame#episode-form-youtube-options[loading=lazy][src*='/youtube_options?category_id=24']" do
+        assert_select "select[name='#{fields}[playlist_ids][UC1]'][disabled] option[value='PL2'][selected]"
+        assert_select "input[type=hidden][name='#{fields}[playlist_ids][UC1]'][value='PL2']"
+        assert_select "select[name='#{fields}[category_id]'][disabled] option[value='24'][selected]"
+        assert_select "input[type=hidden][name='#{fields}[category_id]'][value='24']"
+      end
+    end
+  end
+
+  test "saves the visibility, category and playlist chosen for the episode" do
+    save(details(privacy_status: "unlisted", category_id: "24", playlist_ids: {"UC1" => "PL2"}))
+
+    assert_redirected_to edit_episode_url(episode)
+    saved = episode.reload.youtube_config
+    assert_equal "unlisted", saved.privacy_status
+    assert_equal "24", saved.category_id
+    assert_equal({"UC1" => "PL2"}, saved.playlist_ids)
+
+    save(details(privacy_status: "", category_id: "", playlist_ids: {"UC1" => ""}))
+
+    saved = episode.reload.youtube_config
+    assert_nil saved.privacy_status
+    assert_nil saved.category_id
+    assert_empty saved.playlist_ids
+  end
+
+  test "has no youtube card for an episode that goes to no channel" do
+    Youtube::ChannelFeedBinding.where(feed: feed).destroy_all
+
+    get edit_episode_url(episode)
+
+    assert_response :success
+    assert_select "turbo-frame#episode-form-youtube-options", count: 0
+    assert_select "[name='#{fields}[privacy_status]']", count: 0
+    assert_select "textarea[name='#{fields}[description]']"
+  end
+
   test "offers a plain text description, out of the way" do
     get edit_episode_url(episode)
 
