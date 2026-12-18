@@ -362,9 +362,9 @@ describe Youtube::UploadVideoJob do
       assert_equal "The title is longer than YouTube's 100 characters", video.last_error
     end
 
-    it "uploads metadata it is allowed to shorten" do
+    it "uploads once the episode has a title that youtube accepts" do
       episode.update_column(:title, "a" * 101)
-      config.update!(fit_metadata: true)
+      episode.create_youtube_config!(title: "Short enough")
       start = stub_start
       stub_finish
 

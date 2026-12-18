@@ -5,6 +5,7 @@ module EpisodeYoutube
 
   included do
     has_many :youtube_videos, class_name: "Youtube::Video", inverse_of: :episode
+    has_one :youtube_config, class_name: "Youtube::EpisodeConfig", autosave: true, validate: true, inverse_of: :episode
   end
 
   # The file published to YouTube: the video as it was uploaded, with no

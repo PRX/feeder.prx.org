@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module Youtube
-  # What YouTube is told about an episode's video. YouTube's policies let
-  # feeder shorten or clean what the user wrote only with their consent, which
-  # is the feed's fit_metadata option.
+  # What YouTube is told about an episode's video: what the episode's own
+  # YouTube config says, or else the episode's details and the feed's
+  # defaults. Nothing the user wrote is shortened or cleaned for them.
   class Metadata
     include TextSanitizer
     include PodcastsHelper
@@ -16,26 +16,38 @@ module Youtube
     FORBIDDEN = /[<>]/
     EXCLUDED_TAGS = %w[adfree].freeze
 
-    attr_reader :episode, :feed, :config
+    attr_reader :episode, :feed, :config, :episode_config
 
     def initialize(episode, feed)
       @episode = episode
       @feed = feed
       @config = feed.youtube_config
+      @episode_config = episode.youtube_config
     end
 
     def title
-      @title ||= begin
-        text = episode.title.to_s
-        fit? ? text.gsub(FORBIDDEN, "").squish.truncate(MAX_TITLE_CHARS) : text
-      end
+      @title ||= episode_config&.title.presence || default_title
+    end
+
+    def description
+      @description ||= episode_config&.description.presence || default_description
+    end
+
+    # The episode's own title, which YouTube's starts from
+    def default_title
+      episode.title.to_s
     end
 
     # YouTube takes plain text, so links are written out
-    def description
-      @description ||= begin
-        text = sanitize_text_with_links(episode_description(episode, feed)).to_s
-        fit? ? text.gsub(FORBIDDEN, "").truncate_bytes(MAX_DESCRIPTION_BYTES) : text
+    def default_description
+      sanitize_text_with_links(episode_description(episode, feed)).to_s
+    end
+
+    # Each is the episode's own choice, or else the feed's default
+    Youtube::EpisodeConfig::DECLARATIONS.each do |option|
+      define_method(option) do
+        own = episode_config&.public_send(option)
+        own.nil? ? config.public_send(option) : own
       end
     end
 
@@ -52,7 +64,7 @@ module Youtube
       end
     end
 
-    # Why YouTube would refuse the video, when feeder may not change it
+    # Why YouTube would refuse the video
     def problems
       [].tap do |found|
         found << :title_blank if title.blank?
@@ -68,7 +80,7 @@ module Youtube
 
     # Changes when anything sent to YouTube does
     def digest
-      options = [config.category_id, config.made_for_kids, config.contains_synthetic_media, config.paid_product_placement]
+      options = [config.category_id, made_for_kids, contains_synthetic_media, paid_product_placement]
       Digest::SHA256.hexdigest([title, description, tags, options].to_json)
     end
 
@@ -78,10 +90,10 @@ module Youtube
         snippet: {title: title, description: description, tags: tags, categoryId: config.category_id}.compact,
         status: {
           privacyStatus: privacy_status,
-          selfDeclaredMadeForKids: config.made_for_kids,
-          containsSyntheticMedia: config.contains_synthetic_media
+          selfDeclaredMadeForKids: made_for_kids,
+          containsSyntheticMedia: contains_synthetic_media
         },
-        paidProductPlacementDetails: {hasPaidProductPlacement: config.paid_product_placement}
+        paidProductPlacementDetails: {hasPaidProductPlacement: paid_product_placement}
       }
     end
 
@@ -94,7 +106,7 @@ module Youtube
         "id" => current["id"],
         "snippet" => kept.merge(insert_body(privacy_status: privacy_status)[:snippet].stringify_keys),
         "status" => status_body(current, privacy_status: privacy_status)["status"],
-        "paidProductPlacementDetails" => {"hasPaidProductPlacement" => config.paid_product_placement}
+        "paidProductPlacementDetails" => {"hasPaidProductPlacement" => paid_product_placement}
       }
     end
 
@@ -106,17 +118,13 @@ module Youtube
         "id" => current["id"],
         "status" => kept.merge(
           "privacyStatus" => privacy_status,
-          "selfDeclaredMadeForKids" => config.made_for_kids,
-          "containsSyntheticMedia" => config.contains_synthetic_media
+          "selfDeclaredMadeForKids" => made_for_kids,
+          "containsSyntheticMedia" => contains_synthetic_media
         )
       }
     end
 
     private
-
-    def fit?
-      config.fit_metadata?
-    end
 
     # YouTube drops single characters and tags over its length itself
     def tag_names

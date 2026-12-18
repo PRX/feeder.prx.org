@@ -54,7 +54,7 @@ module Youtube
       privacy = initial_privacy
 
       res = connection.post(UPLOAD_URL) do |req|
-        req.params = {uploadType: "resumable", part: PARTS, notifySubscribers: video.feed.youtube_config.notify_subscribers}
+        req.params = {uploadType: "resumable", part: PARTS, notifySubscribers: metadata.notify_subscribers}
         req.headers.update(authorization)
         req.headers["Content-Type"] = "application/json; charset=UTF-8"
         req.headers["X-Upload-Content-Length"] = size.to_s

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -648,7 +648,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.boolean "contains_synthetic_media", default: false, null: false
     t.datetime "created_at", null: false
     t.bigint "feed_id", null: false
-    t.boolean "fit_metadata", default: false, null: false
     t.boolean "made_for_kids", default: false, null: false
     t.boolean "notify_subscribers", default: true, null: false
     t.string "on_media_change", default: "flag", null: false
@@ -675,6 +674,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
     t.integer "status", default: 0, null: false
     t.datetime "updated_at", null: false
     t.index ["account_id", "channel_id"], name: "index_youtube_credentials_on_account_id_and_channel_id", unique: true
+  end
+
+  create_table "youtube_episode_configs", force: :cascade do |t|
+    t.boolean "contains_synthetic_media"
+    t.datetime "created_at", null: false
+    t.text "description"
+    t.bigint "episode_id", null: false
+    t.boolean "made_for_kids"
+    t.boolean "notify_subscribers"
+    t.boolean "paid_product_placement"
+    t.string "title"
+    t.datetime "updated_at", null: false
+    t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
   end
 
   create_table "youtube_videos", force: :cascade do |t|
@@ -732,6 +744,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000003) do
   add_foreign_key "youtube_channel_feed_bindings", "feeds"
   add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
   add_foreign_key "youtube_configs", "feeds"
+  add_foreign_key "youtube_episode_configs", "episodes"
   add_foreign_key "youtube_videos", "episodes"
   add_foreign_key "youtube_videos", "feeds", on_delete: :nullify
   add_foreign_key "youtube_videos", "youtube_credentials", column: "credential_id", on_delete: :nullify

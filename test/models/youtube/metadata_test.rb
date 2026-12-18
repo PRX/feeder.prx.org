@@ -47,32 +47,55 @@ describe Youtube::Metadata do
     assert_equal %i[description_too_long], meta.problems
   end
 
-  describe "with consent to fit youtube's limits" do
-    before { config.update!(fit_metadata: true) }
+  it "never shortens or cleans what was written" do
+    episode.title = "1 < 2 #{"a" * 100}"
 
-    it "shortens the title and description" do
+    assert_equal episode.title, meta.title
+    assert_equal %i[title_too_long forbidden_characters], meta.problems
+  end
+
+  describe "with the episode's own youtube config" do
+    let(:episode_config) { episode.build_youtube_config }
+
+    it "sends the title and description written for youtube" do
+      episode_config.assign_attributes(title: "On YouTube", description: "Watch this")
+
+      assert_equal "On YouTube", meta.title
+      assert_equal "Watch this", meta.description
+      assert_equal "The Title", meta.default_title
+      assert_equal "Hello there", meta.default_description
+    end
+
+    it "follows the episode where nothing was written for youtube" do
+      episode_config.assign_attributes(title: "On YouTube", description: " ")
+
+      assert_equal "On YouTube", meta.title
+      assert_equal "Hello there", meta.description
+    end
+
+    it "fixes an episode youtube would refuse" do
       episode.title = "a" * 101
-      episode.description = "é" * 2501
+      episode_config.title = "Short enough"
 
-      assert_equal 100, meta.title.length
-      assert meta.title.end_with?("...")
-      assert_operator meta.description.bytesize, :<=, 5000
       assert_empty meta.problems
     end
 
-    it "removes characters youtube does not accept" do
-      episode.title = "1 < 2 > 0"
-      episode.description = "<p>a &lt; b</p>"
+    it "declares what the episode says over the feed's defaults" do
+      config.assign_attributes(made_for_kids: true, paid_product_placement: false, notify_subscribers: true)
+      episode_config.assign_attributes(made_for_kids: false, paid_product_placement: true, notify_subscribers: false)
 
-      assert_equal "1 2 0", meta.title
-      assert_equal "a b", meta.description.squish
-      assert_empty meta.problems
+      refute meta.made_for_kids
+      assert meta.paid_product_placement
+      refute meta.notify_subscribers
+      refute meta.contains_synthetic_media
     end
 
-    it "still needs a title" do
-      episode.title = "<>"
+    it "declares the feed's defaults where the episode says nothing" do
+      config.assign_attributes(made_for_kids: true, contains_synthetic_media: true)
 
-      assert_equal %i[title_blank], meta.problems
+      assert meta.made_for_kids
+      assert meta.contains_synthetic_media
+      assert meta.notify_subscribers
     end
   end
 
@@ -113,6 +136,25 @@ describe Youtube::Metadata do
       refute_equal digest, Youtube::Metadata.new(episode, feed).digest
     end
 
+    it "changes with the episode's own youtube config" do
+      digest = meta.digest
+
+      episode.build_youtube_config(description: "Watch this")
+      described = Youtube::Metadata.new(episode, feed).digest
+      refute_equal digest, described
+
+      episode.youtube_config.paid_product_placement = true
+      refute_equal described, Youtube::Metadata.new(episode, feed).digest
+    end
+
+    it "does not change with who is notified of the upload" do
+      digest = meta.digest
+
+      episode.build_youtube_config(notify_subscribers: false)
+
+      assert_equal digest, Youtube::Metadata.new(episode, feed).digest
+    end
+
     it "does not change with the privacy options" do
       digest = meta.digest
 
@@ -131,6 +173,16 @@ describe Youtube::Metadata do
       assert_equal({title: "The Title", description: "Hello there", tags: ["Comedy"], categoryId: "22"}, body[:snippet])
       assert_equal({privacyStatus: "private", selfDeclaredMadeForKids: true, containsSyntheticMedia: false}, body[:status])
       assert_equal({hasPaidProductPlacement: true}, body[:paidProductPlacementDetails])
+    end
+
+    it "carries the episode's own details and declarations" do
+      config.update!(made_for_kids: true)
+      episode.build_youtube_config(title: "On YouTube", made_for_kids: false, contains_synthetic_media: true)
+
+      body = meta.insert_body(privacy_status: "private")
+
+      assert_equal "On YouTube", body[:snippet][:title]
+      assert_equal({privacyStatus: "private", selfDeclaredMadeForKids: false, containsSyntheticMedia: true}, body[:status])
     end
 
     it "leaves the category to youtube when none is chosen" do
@@ -172,6 +224,7 @@ describe Youtube::Metadata do
     it "changes only the status part for a privacy change" do
       config.update!(made_for_kids: true)
 
+      episode.build_youtube_config(contains_synthetic_media: false)
       body = meta.status_body(current, privacy_status: "unlisted")
 
       assert_equal %w[id status], body.keys
