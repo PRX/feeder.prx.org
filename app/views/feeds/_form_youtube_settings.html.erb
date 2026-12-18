@@ -69,7 +69,7 @@
               <%= field_help_text t(".help.on_media_change") %>
             </div>
 
-            <p class="small text-muted mb-2"><%= t(".declarations_hint") %></p>
+            <p class="small text-muted lh-sm mb-2"><%= t(".declarations_hint") %></p>
 
             <% %i[notify_subscribers publish_enabled].each do |option| %>
               <div class="<%= class_names("form-check", "mb-2", "lh-sm", "mt-3": option == :publish_enabled) %>">
