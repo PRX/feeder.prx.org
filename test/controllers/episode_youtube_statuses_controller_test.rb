@@ -56,7 +56,8 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".prx-badge-too_long", text: "Too Long"
     assert_select ".text-danger", text: /15 minutes/
 
-    video.update!(video_id: "vid1", status: "rejected", failure_reason: nil, last_error: nil, rejection_reason: "copyright")
+    video.update!(video_id: "vid1", failure_reason: nil, last_error: nil)
+    video.youtube_episode.record_remote("id" => "vid1", "status" => {"uploadStatus" => "rejected", "rejectionReason" => "copyright"})
 
     get episode_youtube_status_path(episode)
 
@@ -84,7 +85,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "offers to replace an outdated video" do
-    create_video(video_id: "vid1", status: "published", privacy_status: "public", source_guid: "an-older-file")
+    create_video(video_id: "vid1", status: "published", privacy_status: "public", source_url: "http://some/older-file.mp4")
 
     get episode_youtube_status_path(episode)
 
@@ -101,7 +102,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "replaces a video" do
-    old = create_video(video_id: "vid1", status: "published", privacy_status: "public", source_guid: "an-older-file")
+    old = create_video(video_id: "vid1", status: "published", privacy_status: "public", source_url: "http://some/older-file.mp4")
 
     # the pipeline follows the upload through
     assert_enqueued_with(job: StartPublishingPipelineJob, args: [episode.podcast]) do
@@ -113,7 +114,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to edit_episode_path(episode)
     assert_equal "The video is being uploaded to YouTube.", flash[:notice]
     assert old.reload.superseded_at
-    assert episode.youtube_video("UC1").pending?
+    assert_equal :pending, episode.youtube_video("UC1").youtube_episode.status
 
     get episode_youtube_status_path(episode)
 
@@ -135,7 +136,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "authorizes replacing a video" do
-    video = create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+    video = create_video(video_id: "vid1", status: "published", source_url: "http://some/older-file.mp4")
     podcast.update_column(:prx_account_uri, "/api/v1/accounts/456")
 
     put episode_youtube_status_path(episode, feed_id: feed.id)

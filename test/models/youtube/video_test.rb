@@ -6,22 +6,38 @@ describe Youtube::Video do
   let(:credential) { create(:youtube_credential, account_id: episode.podcast.account_id, channel_id: "UC1") }
   let(:video) { create(:youtube_video, episode: episode, credential: credential) }
 
+  # the episode's delivery status is of a file it no longer has
+  def replace_file(video)
+    video.youtube_episode.update_delivery_status(source_url: "http://some/older-file.mp4")
+  end
+
   describe ".create_for!" do
-    it "makes a pending video of the episode's file for the feed's channel" do
+    it "makes an upload of the episode's file for the feed's channel" do
       create(:youtube_channel_feed_binding, feed: feed, credential: credential)
 
       video = Youtube::Video.create_for!(episode, feed)
 
-      assert video.pending?
+      assert video.uploadable?
       assert_equal "UC1", video.channel_id
       assert_equal credential, video.credential
       assert_equal feed, video.feed
-      assert_equal episode.uncut.guid, video.source_guid
-      assert_equal episode.uncut.id, video.source_media_resource_id
-      assert_equal episode.uncut.file_size, video.source_size
+      assert_equal episode.uncut, video.source
       assert_equal "original", video.source_kind
       assert_equal [[1.23, 4.56]], video.source_segmentation
       assert_equal video, episode.youtube_video("UC1")
+    end
+
+    it "notes the file on the episode's delivery status" do
+      create(:youtube_channel_feed_binding, feed: feed, credential: credential)
+
+      Youtube::Video.create_for!(episode, feed)
+
+      status = Youtube::EpisodeDeliveryStatus.current(episode, channel_id: "UC1")
+      refute status.uploaded?
+      refute status.delivered?
+      assert_equal episode.uncut.url, status.source_url
+      assert_equal episode.uncut.file_name, status.source_filename
+      assert_equal episode.uncut.file_size, status.source_size
     end
   end
 
@@ -68,7 +84,13 @@ describe Youtube::Video do
     it "is the episode's file while that is still the one it was made from" do
       assert_equal episode.uncut, video.source
 
-      video.source_guid = "an-older-file"
+      replace_file(video)
+
+      assert_nil video.source
+    end
+
+    it "is nothing for a video that was replaced" do
+      video.update!(superseded_at: Time.current)
 
       assert_nil video.source
     end
@@ -77,34 +99,10 @@ describe Youtube::Video do
   describe "#uploadable?" do
     it "is for videos that have not finished uploading" do
       assert video.uploadable?
-      assert Youtube::Video.new(status: "uploading").uploadable?
-      refute Youtube::Video.new(status: "processing").uploadable?
-      refute Youtube::Video.new(status: "failed").uploadable?
-      refute Youtube::Video.new(status: "pending", superseded_at: Time.current).uploadable?
-    end
-  end
-
-  describe "#unfinished?" do
-    it "is for videos on their way to youtube" do
-      assert video.unfinished?
-      assert Youtube::Video.new(status: "uploading").unfinished?
-      assert Youtube::Video.new(status: "processing", uploaded_at: 1.hour.ago).unfinished?
-      refute Youtube::Video.new(status: "ready").unfinished?
-      refute Youtube::Video.new(status: "published").unfinished?
-      refute Youtube::Video.new(status: "failed").unfinished?
-      refute Youtube::Video.new(status: "processing", uploaded_at: 1.hour.ago, superseded_at: Time.current).unfinished?
-    end
-
-    it "is for videos with a call to try again" do
-      assert Youtube::Video.new(status: "published", retry_after: 1.hour.from_now).unfinished?
-      assert Youtube::Video.new(status: "published", retry_after: 1.hour.ago, superseded_at: Time.current).unfinished?
-    end
-
-    it "goes on however often a call has failed, and however long it takes" do
-      assert Youtube::Video.new(status: "pending", error_count: 50, retry_after: 1.hour.from_now).unfinished?
-      assert Youtube::Video.new(status: "published", error_count: 50, retry_after: 1.hour.from_now).unfinished?
-      assert Youtube::Video.new(status: "published", retry_after: 1.month.ago).unfinished?
-      assert Youtube::Video.new(status: "processing", uploaded_at: 1.month.ago).unfinished?
+      assert Youtube::Video.new(upload_session_uri: "https://example.com/session").uploadable?
+      refute Youtube::Video.new(video_id: "vid1").uploadable?
+      refute Youtube::Video.new(failure_reason: "tooLong").uploadable?
+      refute Youtube::Video.new(superseded_at: Time.current).uploadable?
     end
   end
 
@@ -169,7 +167,7 @@ describe Youtube::Video do
         assert_equal 1, video.error_count
         assert_equal 2.minutes.from_now, video.retry_after
         assert video.waiting?
-        assert video.pending?
+        assert video.uploadable?
 
         video.retry_later!("YouTube is down")
         assert_equal 4.minutes.from_now, video.retry_after
@@ -190,7 +188,7 @@ describe Youtube::Video do
 
       video.fail!("invalidTitle", "The title is not valid")
 
-      assert video.failed?
+      assert_equal :failed, video.youtube_episode.status
       assert_equal "invalidTitle", video.failure_reason
       assert_equal "The title is not valid", video.last_error
       assert_nil video.retry_after
@@ -199,85 +197,15 @@ describe Youtube::Video do
     end
   end
 
-  describe "#record_remote" do
-    def resource(status)
-      {"id" => "vid1", "snippet" => {"title" => "On YouTube"}, "status" => status}
-    end
-
-    it "is ready once youtube has processed it" do
-      video.update!(status: "processing", video_id: "vid1", privacy_status: "private")
-
-      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "private"))
-
-      assert video.ready?
-      assert_equal "processed", video.upload_status
-      assert_equal "On YouTube", video.api_response.dig("snippet", "title")
-      assert_in_delta Time.current, video.last_checked_at, 5.seconds
-    end
-
-    it "keeps its place when it is only looked at again" do
-      video.update!(status: "published", video_id: "vid1", privacy_status: "public")
-
-      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "unlisted"))
-
-      assert video.published?
-      assert_equal "unlisted", video.privacy_status
-    end
-
-    it "records why youtube failed or rejected it" do
-      video.update!(status: "processing", video_id: "vid1", retry_after: 1.hour.from_now)
-
-      video.record_remote(resource("uploadStatus" => "failed", "failureReason" => "codec"))
-      assert video.failed?
-      assert_equal "codec", video.failure_reason
-      assert_nil video.retry_after
-
-      video.record_remote(resource("uploadStatus" => "rejected", "rejectionReason" => "duplicate"))
-      assert video.rejected?
-      assert_equal "duplicate", video.rejection_reason
-    end
-
-    it "is missing when youtube no longer has it" do
-      video.update!(status: "published", video_id: "vid1", privacy_status: "public", api_response: {"id" => "vid1"})
-
-      video.record_remote(nil)
-
-      assert video.missing?
-      assert_nil video.api_response
-      assert_equal "public", video.privacy_status
-
-      video.update!(status: "published")
-      video.record_remote(resource("uploadStatus" => "deleted"))
-      assert video.missing?
-    end
-
-    it "is found again when youtube returns it" do
-      video.update!(status: "missing", video_id: "vid1")
-
-      video.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "private"))
-
-      assert video.ready?
-    end
-  end
-
-  it "is outdated once the episode has another file" do
-    refute video.outdated?
-
-    video.update!(video_id: "vid1")
-    refute video.outdated?
-
-    video.update!(source_guid: "an-older-file")
-    assert video.outdated?
-  end
-
   it "reports how much has been uploaded" do
-    video.update!(source_size: 3000, bytes_uploaded: 1000)
+    video.youtube_episode.update_delivery_status(source_size: 3000)
+    video.update!(bytes_uploaded: 1000)
     assert_equal 33, video.progress
 
     video.update!(bytes_uploaded: 3000)
     assert_equal 100, video.progress
 
-    video.update!(source_size: nil)
+    video.youtube_episode.update_delivery_status(source_size: nil)
     assert_equal 0, video.progress
   end
 
@@ -297,14 +225,16 @@ describe Youtube::Video do
     end
 
     it "uses what it was uploaded with once the episode's file changes" do
-      video.update!(source_guid: "an-older-file", source_segmentation: [[nil, 30], [30, nil]])
+      replace_file(video)
+      video.update!(source_segmentation: [[nil, 30], [30, nil]])
 
       assert_equal [30], video.ad_breaks
       assert_empty video.removed_sections
     end
 
     it "has none for a file without segments" do
-      video.update!(source_guid: "an-older-file", source_segmentation: nil)
+      replace_file(video)
+      video.update!(source_segmentation: nil)
 
       assert_empty video.ad_breaks
       assert_empty video.removed_sections

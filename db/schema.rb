@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_000001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -677,7 +677,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000001) do
   end
 
   create_table "youtube_videos", force: :cascade do |t|
-    t.jsonb "api_response"
     t.datetime "archived_at"
     t.bigint "bytes_uploaded", default: 0, null: false
     t.string "channel_id", null: false
@@ -687,33 +686,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_000001) do
     t.integer "error_count", default: 0, null: false
     t.string "failure_reason"
     t.bigint "feed_id"
-    t.datetime "last_checked_at"
     t.text "last_error"
     t.string "lock_token"
     t.datetime "locked_until"
     t.string "metadata_digest"
     t.string "playlist_item_id"
-    t.string "privacy_status"
     t.datetime "published_at"
-    t.string "rejection_reason"
     t.datetime "retry_after"
-    t.string "source_guid"
     t.string "source_kind", default: "original", null: false
-    t.bigint "source_media_resource_id"
     t.jsonb "source_segmentation"
-    t.bigint "source_size"
-    t.string "status", default: "pending", null: false
     t.datetime "superseded_at"
     t.datetime "updated_at", null: false
     t.text "upload_session_uri"
-    t.string "upload_status"
     t.datetime "uploaded_at"
     t.string "video_id"
     t.index ["credential_id"], name: "index_youtube_videos_on_credential_id"
     t.index ["episode_id", "channel_id"], name: "index_youtube_videos_on_current_episode_channel", unique: true, where: "(superseded_at IS NULL)"
     t.index ["episode_id"], name: "index_youtube_videos_on_episode_id"
     t.index ["feed_id"], name: "index_youtube_videos_on_feed_id"
-    t.index ["status", "retry_after"], name: "index_youtube_videos_on_status_and_retry_after"
     t.index ["video_id"], name: "index_youtube_videos_on_video_id"
   end
 

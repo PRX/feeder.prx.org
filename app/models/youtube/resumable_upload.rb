@@ -44,12 +44,12 @@ module Youtube
 
     private
 
+    # Asked of storage on each run, which is where the bytes come from
     def size
-      video.source_size
+      @size ||= s3_client.head_object(bucket: bucket, key: source.path).content_length
     end
 
     def start_session
-      bytes = s3_client.head_object(bucket: bucket, key: source.path).content_length
       metadata = Youtube::Metadata.new(video.episode, video.feed)
       privacy = initial_privacy
 
@@ -57,27 +57,19 @@ module Youtube
         req.params = {uploadType: "resumable", part: PARTS, notifySubscribers: video.feed.youtube_config.notify_subscribers}
         req.headers.update(authorization)
         req.headers["Content-Type"] = "application/json; charset=UTF-8"
-        req.headers["X-Upload-Content-Length"] = bytes.to_s
+        req.headers["X-Upload-Content-Length"] = size.to_s
         req.headers["X-Upload-Content-Type"] = content_type
         req.body = metadata.insert_body(privacy_status: privacy).to_json
       end
       raise Youtube::ApiError.from_response(res.status, res.body) unless res.status == 200 && res.headers["Location"].present?
 
-      video.update!(
-        status: :uploading,
-        upload_session_uri: res.headers["Location"],
-        bytes_uploaded: 0,
-        source_size: bytes,
-        metadata_digest: metadata.digest,
-        privacy_status: privacy
-      )
+      video.update!(upload_session_uri: res.headers["Location"], bytes_uploaded: 0, metadata_digest: metadata.digest)
       0
     end
 
     # A video is private until its episode is released in the feed
     def initial_privacy
-      released = Episode.in_feed(video.feed).exists?(id: video.episode_id)
-      released ? video.feed.youtube_config.privacy_status : "private"
+      video.youtube_episode.live? ? video.feed.youtube_config.privacy_status : "private"
     end
 
     # Ask YouTube how much of the file it has, since a chunk that failed
@@ -112,20 +104,19 @@ module Youtube
       resource = JSON.parse(res.body.to_s)
       raise JSON::ParserError, "no video id" unless resource.is_a?(Hash) && resource["id"].present?
 
-      video.update!(
-        status: :processing,
-        video_id: resource["id"],
-        upload_session_uri: nil,
-        bytes_uploaded: size,
-        uploaded_at: Time.current,
-        upload_status: resource.dig("status", "uploadStatus"),
-        privacy_status: resource.dig("status", "privacyStatus") || video.privacy_status,
-        api_response: resource,
-        last_checked_at: Time.current,
-        last_error: nil,
-        error_count: 0,
-        retry_after: nil
-      )
+      # the video's id goes on the sync log, and YouTube now processes it
+      video.transaction do
+        video.update!(
+          video_id: resource["id"],
+          upload_session_uri: nil,
+          bytes_uploaded: size,
+          uploaded_at: Time.current,
+          last_error: nil,
+          error_count: 0,
+          retry_after: nil
+        )
+        video.youtube_episode.mark_as_uploaded!(resource)
+      end
     rescue JSON::ParserError
       # YouTube repeats its answer when asked again, so the id isn't lost
       raise Youtube::ApiError.new("YouTube finished the upload without returning the video", status: 503)

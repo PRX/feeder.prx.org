@@ -33,7 +33,34 @@ describe Youtube::Publisher do
     create(:youtube_video, episode: for_episode, feed: feed, credential: credential, **defaults.merge(attrs))
   end
 
-  def resource(video, upload_status: "processed", privacy: video.privacy_status)
+  # Where feeder has the video of the upload's episode, read afresh
+  def facade(video)
+    video.reload.youtube_episode
+  end
+
+  def status(video)
+    facade(video).status
+  end
+
+  # The upload has reached youtube, which has processed it
+  def finish_upload(video, video_id, privacy: "public", published: false)
+    video.update!(video_id: video_id, uploaded_at: Time.current, metadata_digest: digest(video.episode), published_at: (Time.current if published))
+    remote = {"id" => video_id, "status" => {"uploadStatus" => "processed", "privacyStatus" => privacy}}
+    video.youtube_episode.mark_as_uploaded!(remote)
+    video.youtube_episode.record_remote(remote)
+  end
+
+  def replace!(video)
+    publisher.replace!(video.youtube_episode)
+  end
+
+  def unfinished(run = publisher)
+    run.unfinished.map(&:feeder_episode)
+  end
+
+  def resource(video, upload_status: "processed", privacy: nil)
+    privacy ||= video.youtube_episode.privacy_status || "public"
+
     {
       id: video.video_id,
       snippet: {title: "Old Title", categoryId: "22", defaultLanguage: "en"},
@@ -66,7 +93,7 @@ describe Youtube::Publisher do
 
       video = episode.youtube_video("UC1")
       assert_equal [video], videos
-      assert video.pending?
+      assert_equal :pending, status(video)
       assert_equal feed, video.feed
       assert_enqueued_with(job: Youtube::UploadVideoJob, args: [video])
       assert_no_api_calls
@@ -119,12 +146,12 @@ describe Youtube::Publisher do
       episode.update_column(:title, "a" * 101)
 
       publisher.publish!
-      assert video.reload.failed?
+      assert_equal :failed, status(video)
 
       episode.update_column(:title, "Short enough")
       Youtube::Publisher.new(feed.reload).publish!
 
-      assert video.reload.pending?
+      assert_equal :pending, status(video)
       assert_nil video.last_error
       assert_enqueued_with(job: Youtube::UploadVideoJob, args: [video])
     end
@@ -132,29 +159,29 @@ describe Youtube::Publisher do
     it "tries a video that was too long again once the channel is verified" do
       credential.update!(long_uploads_status: "eligible")
       video = create_video(video_id: nil, status: "failed", failure_reason: "tooLong")
-      channels = stub_request(:get, "https://youtube.googleapis.com/youtube/v3/channels").with(query: hash_including(mine: "true"))
-        .to_return(status: 200, body: {items: [{id: "UC1", snippet: {title: "My Channel"}, status: {longUploadsStatus: "eligible"}}]}.to_json, headers: json)
 
       publisher.publish!
-      assert video.reload.failed?
-      assert_requested channels, times: 1
+      assert_equal :failed, status(video)
+      assert_no_enqueued_jobs only: Youtube::UploadVideoJob
 
+      # the daily recheck reads the channel's limits again
       credential.update!(long_uploads_status: "allowed")
       Youtube::Publisher.new(feed.reload).publish!
 
-      assert video.reload.pending?
-      assert_requested channels, times: 1
+      assert_equal :pending, status(video)
+      assert_enqueued_with(job: Youtube::UploadVideoJob, args: [video])
+      assert_no_api_calls
     end
 
     it "starts over when the episode of a failed upload has a new file" do
-      video = create_video(video_id: nil, status: "failed", failure_reason: "invalidFile", source_guid: "an-older-file")
+      video = create_video(video_id: nil, status: "failed", failure_reason: "invalidFile", source_url: "http://some/older-file.mp4")
 
       videos = publisher.publish!
 
       assert_nil Youtube::Video.find_by(id: video.id)
       assert_equal 1, videos.size
-      assert videos.first.pending?
-      assert_equal episode.uncut.guid, videos.first.source_guid
+      assert_equal :pending, status(videos.first)
+      assert_equal episode.uncut, videos.first.source
       assert_enqueued_with(job: Youtube::UploadVideoJob, args: videos)
     end
 
@@ -163,7 +190,8 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.failed?
+      assert_equal :failed, status(video)
+      assert_empty unfinished
       assert_no_enqueued_jobs only: Youtube::UploadVideoJob
     end
 
@@ -191,11 +219,12 @@ describe Youtube::Publisher do
 
       assert_requested list, times: 1
       assert_not_requested :put, videos_url, query: hash_including({})
-      assert video.reload.published?
-      assert_equal "processed", video.upload_status
+      assert_equal :published, status(video)
+      assert_equal "processed", facade(video).upload_status
       assert_in_delta Time.current, video.published_at, 5.seconds
-      assert_in_delta Time.current, video.last_checked_at, 5.seconds
-      assert_equal "Old Title", video.api_response.dig("snippet", "title")
+      assert_in_delta Time.current, facade(video).checked_at, 5.seconds
+      assert_equal "Old Title", facade(video).remote.dig("snippet", "title")
+      assert facade(video).delivery_status.delivered?
     end
 
     it "waits while youtube is still processing" do
@@ -204,7 +233,9 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.processing?
+      assert_equal :processing, status(video)
+      assert_equal 1, facade(video).delivery_status.asset_processing_attempts
+      refute facade(video).delivery_status.delivered?
     end
 
     it "asks about every processing video in one call" do
@@ -217,8 +248,8 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_requested list, times: 1
-      assert first.reload.published?
-      assert second.reload.published?
+      assert_equal :published, status(first)
+      assert_equal :published, status(second)
     end
 
     it "records a video youtube failed to process or rejected" do
@@ -232,10 +263,11 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert failed.reload.failed?
-      assert_equal "codec", failed.failure_reason
-      assert rejected.reload.rejected?
-      assert_equal "duplicate", rejected.rejection_reason
+      assert_equal :failed, status(failed)
+      assert_equal "codec", facade(failed).failure_reason
+      assert_equal :rejected, status(rejected)
+      assert_equal "duplicate", facade(rejected).rejection_reason
+      assert_empty unfinished
     end
 
     it "records a video that is gone from youtube" do
@@ -244,8 +276,8 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.missing?
-      assert_nil video.api_response
+      assert_equal :missing, status(video)
+      assert_empty unfinished
     end
 
     it "gives youtube time to list a video it was just sent" do
@@ -254,7 +286,7 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.processing?
+      assert_equal :processing, status(video)
     end
   end
 
@@ -274,8 +306,8 @@ describe Youtube::Publisher do
 
       assert_requested list
       assert_requested update
-      assert video.reload.published?
-      assert_equal "public", video.privacy_status
+      assert_equal :published, status(video)
+      assert_equal "public", facade(video).privacy_status
     end
 
     it "keeps a scheduled episode's video private" do
@@ -285,7 +317,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_no_api_calls
-      assert video.reload.ready?
+      assert_equal :ready, status(video)
     end
 
     it "waits out the feed's episode offset" do
@@ -295,7 +327,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_no_api_calls
-      assert video.reload.ready?
+      assert_equal :ready, status(video)
     end
 
     it "adds the video to the feed's playlist" do
@@ -308,7 +340,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_requested insert
-      assert video.reload.published?
+      assert_equal :published, status(video)
       assert_equal "item-1", video.playlist_item_id
 
       Youtube::Publisher.new(feed.reload).publish!
@@ -325,7 +357,7 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.published?
+      assert_equal :published, status(video)
       assert_equal "item-9", video.playlist_item_id
     end
 
@@ -337,7 +369,7 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.published?
+      assert_equal :published, status(video)
       assert video.waiting?
       assert_equal "playlistNotFound: No playlist", video.last_error
       assert_nil video.playlist_item_id
@@ -376,7 +408,7 @@ describe Youtube::Publisher do
       assert_requested list
       assert_requested update
       assert_equal digest(episode.reload), video.reload.metadata_digest
-      assert video.published?
+      assert_equal :published, status(video)
 
       Youtube::Publisher.new(feed.reload).publish!
       assert_requested update, times: 1
@@ -399,7 +431,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_requested update
-      assert_equal "unlisted", video.reload.privacy_status
+      assert_equal "unlisted", facade(video).privacy_status
     end
 
     it "does not send details that youtube would refuse" do
@@ -409,7 +441,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_no_api_calls
-      assert video.reload.published?
+      assert_equal :published, status(video)
       refute_equal digest(episode.reload), video.metadata_digest
     end
 
@@ -421,8 +453,8 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_not_requested :put, videos_url, query: hash_including({})
-      assert video.reload.rejected?
-      assert_equal "copyright", video.rejection_reason
+      assert_equal :rejected, status(video)
+      assert_equal "copyright", facade(video).rejection_reason
     end
   end
 
@@ -437,8 +469,8 @@ describe Youtube::Publisher do
 
       assert_requested list
       assert_requested update
-      assert video.reload.archived?
-      assert_equal "private", video.privacy_status
+      assert_equal :archived, status(video)
+      assert_equal "private", facade(video).privacy_status
       assert_in_delta Time.current, video.archived_at, 5.seconds
     end
 
@@ -464,13 +496,13 @@ describe Youtube::Publisher do
     end
 
     it "archives a video uploaded ahead of a release that was called off" do
-      video.update!(status: "ready", privacy_status: "private")
+      video = create_video(status: "ready", privacy_status: "private")
       episode.update_column(:published_at, nil)
 
       publisher.publish!
 
       assert_no_api_calls
-      assert video.reload.archived?
+      assert_equal :archived, status(video)
     end
 
     it "leaves the video as it is when the feed says so" do
@@ -481,7 +513,7 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_no_api_calls
-      assert video.reload.published?
+      assert_equal :published, status(video)
     end
 
     it "does not archive episodes beyond the feed's displayed count" do
@@ -493,19 +525,19 @@ describe Youtube::Publisher do
       publisher.publish!
 
       assert_no_api_calls
-      assert old_video.reload.published?
-      assert video.reload.published?
+      assert_equal :published, status(old_video)
+      assert_equal :published, status(video)
     end
 
     it "makes the video visible again when its episode returns" do
-      video.update!(status: "archived", privacy_status: "private", archived_at: 1.day.ago)
+      video = create_video(status: "archived", privacy_status: "private", archived_at: 1.day.ago)
       stub_list(resource(video))
       update = stub_update(part: "status") { |req| JSON.parse(req.body).dig("status", "privacyStatus") == "public" }
 
       publisher.publish!
 
       assert_requested update
-      assert video.reload.published?
+      assert_equal :published, status(video)
       assert_nil video.archived_at
     end
   end
@@ -518,7 +550,7 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.missing?
+      assert_equal :missing, status(video)
     end
 
     it "carries on with the other videos" do
@@ -530,10 +562,10 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert broken.reload.ready?
+      assert_equal :ready, status(broken)
       assert broken.waiting?
       assert_match(/backendError/, broken.last_error)
-      assert fine.reload.published?
+      assert_equal :published, status(fine)
     end
 
     it "stops for the day when the quota is used up" do
@@ -549,7 +581,7 @@ describe Youtube::Publisher do
         assert Youtube::Quota.exhausted?(:queries)
         refute Youtube::Quota.exhausted?(:uploads)
         assert_equal Youtube::Quota.exhausted_until(:queries).to_i, first.reload.retry_after.to_i
-        assert second.reload.ready?
+        assert_equal :ready, status(second)
         assert_requested list, times: 1
 
         Youtube::Publisher.new(feed.reload).publish!
@@ -577,7 +609,7 @@ describe Youtube::Publisher do
       assert_equal [video], publisher.publish!
 
       assert credential.reload.revoked?
-      assert video.reload.processing?
+      assert_equal :processing, status(video)
     end
 
     it "tries again later when google cannot be reached for a token" do
@@ -590,7 +622,7 @@ describe Youtube::Publisher do
 
       assert_requested token, times: 1
       assert credential.reload.active?
-      assert video.reload.published?
+      assert_equal :published, status(video)
       assert video.waiting?
     end
 
@@ -600,12 +632,17 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert video.reload.processing?
+      assert_equal :processing, status(video)
     end
   end
 
   describe "when an episode's file is replaced" do
-    let(:old) { create_video(playlist_item_id: "item-1", source_guid: "an-older-file") }
+    let(:old) { create_video(playlist_item_id: "item-1", source_url: "http://some/older-file.mp4") }
+
+    def stub_old(privacy: "public")
+      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
+        .to_return(status: 200, body: {items: [resource(old, privacy: privacy)]}.to_json, headers: json)
+    end
 
     def stub_playlist_removal(status: 204, reason: nil)
       body = reason ? {error: {message: "Gone", errors: [{reason: reason}]}}.to_json : ""
@@ -631,11 +668,12 @@ describe Youtube::Publisher do
       replacement = episode.youtube_video("UC1")
       assert_equal [replacement], videos
       refute_equal old, replacement
-      assert replacement.pending?
-      assert_equal episode.uncut.guid, replacement.source_guid
+      assert_equal :pending, status(replacement)
+      assert_equal episode.uncut, replacement.source
       assert_enqueued_with(job: Youtube::UploadVideoJob, args: [replacement])
       assert_in_delta Time.current, old.reload.superseded_at, 5.seconds
-      assert old.published?
+      assert_nil old.archived_at
+      assert_equal [episode], unfinished
       assert_no_api_calls
     end
 
@@ -660,29 +698,32 @@ describe Youtube::Publisher do
     end
 
     it "replaces a video youtube failed or rejected, whatever the feed says" do
-      old.update!(status: "rejected", rejection_reason: "duplicate")
+      old = create_video(status: "rejected", rejection_reason: "duplicate", source_url: "http://some/older-file.mp4")
 
       publisher.publish!
 
       assert old.reload.superseded_at
-      assert episode.youtube_video("UC1").pending?
+      assert old.archived_at
+      assert_equal :pending, status(episode.youtube_video("UC1"))
     end
 
     it "replaces a video when asked" do
-      replacement = publisher.replace!(old)
+      replacement = replace!(old)
 
-      assert replacement.pending?
+      assert_equal :pending, status(replacement)
       assert_equal replacement, episode.youtube_video("UC1")
       assert old.reload.superseded_at
+      assert_equal episode.uncut.url, facade(replacement).delivery_status.source_url
+      refute facade(replacement).delivery_status.uploaded?
       assert_enqueued_with(job: Youtube::UploadVideoJob, args: [replacement])
     end
 
     it "starts a failed upload over when asked" do
       failed = create_video(video_id: nil, status: "failed", failure_reason: "sourceMissing")
 
-      replacement = publisher.replace!(failed)
+      replacement = replace!(failed)
 
-      assert replacement.pending?
+      assert_equal :pending, status(replacement)
       assert_nil Youtube::Video.find_by(id: failed.id)
     end
 
@@ -690,95 +731,110 @@ describe Youtube::Publisher do
       old
       episode.uncut.update_column(:status, "processing")
 
-      assert_nil publisher.replace!(old)
+      assert_nil replace!(old)
       assert_nil old.reload.superseded_at
     end
 
     it "keeps the old video up while the new one is on its way" do
       binding.update_columns(playlist_id: "PL1")
       old
-      publisher.replace!(old)
+      replace!(old)
 
       Youtube::Publisher.new(feed.reload).publish!
 
       assert_no_api_calls
-      assert old.reload.published?
+      assert_nil old.reload.archived_at
       assert_equal "item-1", old.playlist_item_id
     end
 
     it "makes the old video private once the new one is live" do
       binding.update_columns(playlist_id: "PL1")
       old
-      replacement = publisher.replace!(old)
-      replacement.update!(status: "ready", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
+      replacement = replace!(old)
+      finish_upload(replacement, "new-vid")
       insert = stub_request(:post, playlist_items_url).with(query: {part: "snippet"})
         .to_return(status: 200, body: {id: "item-2"}.to_json, headers: json)
-      list = stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
-        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      list = stub_old
       update = stub_update(part: "status") do |req|
         body = JSON.parse(req.body)
         body["id"] == old.video_id && body.dig("status", "privacyStatus") == "private"
       end
       removal = stub_playlist_removal
 
-      Youtube::Publisher.new(feed.reload).publish!
+      run = Youtube::Publisher.new(feed.reload)
+      run.publish!
 
-      assert replacement.reload.published?
+      assert_equal :published, status(replacement)
       assert_equal "item-2", replacement.playlist_item_id
       assert_requested insert
       assert_requested list
       assert_requested update
       assert_requested removal
-      assert old.reload.archived?
-      assert_equal "private", old.privacy_status
-      assert_nil old.playlist_item_id
+      assert_nil old.reload.playlist_item_id
       assert_in_delta Time.current, old.archived_at, 5.seconds
+      assert_empty unfinished(run)
+      assert facade(replacement).delivery_status.delivered?
 
       Youtube::Publisher.new(feed.reload).publish!
       assert_requested update, times: 1
     end
 
     it "does not mind when the old video already left the playlist" do
-      old.update!(privacy_status: "private")
-      publisher.replace!(old).update!(status: "published", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
+      old
+      finish_upload(replace!(old), "new-vid", published: true)
+      stub_old(privacy: "private")
       stub_playlist_removal(status: 404, reason: "playlistItemNotFound")
 
       Youtube::Publisher.new(feed.reload).publish!
 
-      assert old.reload.archived?
+      assert old.reload.archived_at
       assert_nil old.playlist_item_id
       assert_not_requested :put, videos_url, query: hash_including({})
     end
 
     it "tries again later when the old video cannot be made private" do
       old
-      publisher.replace!(old).update!(status: "published", video_id: "new-vid", privacy_status: "public", metadata_digest: digest)
-      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
-        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      finish_upload(replace!(old), "new-vid", published: true)
+      stub_old
       stub_update(status: 500, reason: "backendError")
 
       run = Youtube::Publisher.new(feed.reload)
       run.publish!
 
-      assert old.reload.published?
+      assert_nil old.reload.archived_at
       assert old.waiting?
-      assert_includes run.unfinished, old
+      assert_equal [episode], unfinished(run)
+      refute facade(episode.youtube_video("UC1")).delivery_status.delivered?
+    end
+
+    it "takes down a replaced video that is gone from youtube without a call to change it" do
+      old
+      finish_upload(replace!(old), "new-vid", published: true)
+      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
+        .to_return(status: 200, body: {items: []}.to_json, headers: json)
+      stub_playlist_removal
+
+      run = Youtube::Publisher.new(feed.reload)
+      run.publish!
+
+      assert_not_requested :put, videos_url, query: hash_including({})
+      assert old.reload.archived_at
+      assert_empty unfinished(run)
     end
 
     it "makes a replaced video private when its episode leaves the feed" do
       old
-      replacement = publisher.replace!(old)
+      replacement = replace!(old)
       episode.update_column(:published_at, nil)
-      stub_request(:get, videos_url).with(query: hash_including(id: old.video_id))
-        .to_return(status: 200, body: {items: [resource(old)]}.to_json, headers: json)
+      stub_old
       update = stub_update(part: "status")
       stub_playlist_removal
 
       Youtube::Publisher.new(feed.reload).publish!
 
       assert_requested update
-      assert old.reload.archived?
-      assert replacement.reload.pending?
+      assert old.reload.archived_at
+      assert_equal :pending, status(replacement)
     end
   end
 
@@ -794,7 +850,44 @@ describe Youtube::Publisher do
 
         assert_no_api_calls
         assert_equal resets.to_i, video.reload.retry_after.to_i
-        assert_equal [video], publisher.unfinished
+        assert_equal [episode], unfinished
+      end
+    end
+  end
+
+  describe "#mark_deliveries!" do
+    it "marks what each episode's video still needs, without asking youtube" do
+      other = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      due = create(:hls_video_episode, podcast: podcast, published_at: 1.day.from_now)
+      live = create_video
+      waiting = create_video(other, status: "ready", privacy_status: "private")
+
+      marked = publisher.mark_deliveries!
+
+      assert_equal [other, due], marked.map(&:feeder_episode)
+      assert facade(live).delivery_status.delivered?
+      refute facade(waiting).delivery_status.delivered?
+      assert facade(waiting).delivery_status.uploaded?
+      refute Youtube::EpisodeDeliveryStatus.current(due, channel_id: "UC1").uploaded?
+      assert_nil due.youtube_video("UC1")
+      assert_no_enqueued_jobs only: Youtube::UploadVideoJob
+      assert_no_api_calls
+    end
+
+    it "marks a delivered video again when its episode changes" do
+      video = create_video
+      episode.update!(title: "A New Title")
+
+      assert_equal [episode], publisher.mark_deliveries!.map(&:feeder_episode)
+      refute facade(video).delivery_status.delivered?
+    end
+
+    it "has nothing for a feed whose videos are all in order" do
+      create_video
+      create(:hls_video_episode, podcast: podcast, published_at: 1.month.ago)
+
+      assert_no_difference "Integrations::EpisodeDeliveryStatus.count" do
+        assert_empty publisher.mark_deliveries!
       end
     end
   end
@@ -815,7 +908,7 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert_equal %w[processing pending], publisher.unfinished.map(&:status)
+      assert_equal %i[processing pending], publisher.unfinished.map(&:status)
     end
 
     it "has a video with a call to try again" do
@@ -826,7 +919,8 @@ describe Youtube::Publisher do
 
       publisher.publish!
 
-      assert_equal [video], publisher.unfinished
+      assert_equal [episode], unfinished
+      assert video.reload.waiting?
     end
 
     it "leaves out a video uploaded ahead of its release" do

@@ -34,6 +34,10 @@ describe Youtube::ResumableUpload do
     stub_request(:put, session_uri).with(request).to_return(response)
   end
 
+  def facade
+    video.reload.youtube_episode
+  end
+
   def out_of_time(deadline)
     travel_to(deadline)
     true
@@ -62,13 +66,15 @@ describe Youtube::ResumableUpload do
 
     assert_requested start
     chunks.each { |chunk| assert_requested chunk }
-    assert video.reload.processing?
+    assert facade.processing?
     assert_equal "vid123", video.video_id
     assert_equal 10, video.bytes_uploaded
-    assert_equal 10, video.source_size
-    assert_equal "uploaded", video.upload_status
-    assert_equal "public", video.privacy_status
-    assert_equal "vid123", video.api_response["id"]
+    assert_equal "uploaded", facade.upload_status
+    assert_equal "public", facade.privacy_status
+    assert_equal "vid123", facade.sync_log.external_id
+    assert_equal "UC1", facade.sync_log.external_show_id
+    assert facade.delivery_status.uploaded?
+    refute facade.delivery_status.delivered?
     assert_equal Youtube::Metadata.new(episode, feed).digest, video.metadata_digest
     assert_nil video.upload_session_uri
     assert_in_delta Time.current, video.uploaded_at, 5.seconds
@@ -84,7 +90,6 @@ describe Youtube::ResumableUpload do
     refute upload.run(deadline: 1.minute.ago)
 
     assert_requested start
-    assert_equal "private", video.reload.privacy_status
   end
 
   it "uploads as private until the feed's own release time" do
@@ -121,14 +126,15 @@ describe Youtube::ResumableUpload do
       end
     end
 
-    assert video.reload.uploading?
+    assert facade.uploading?
+    refute facade.delivery_status.uploaded?
     assert_equal session_uri, video.upload_session_uri
     assert_equal 4, video.bytes_uploaded
     assert_nil video.video_id
   end
 
   describe "resuming" do
-    before { video.update!(status: "uploading", upload_session_uri: session_uri, bytes_uploaded: 4, source_size: 10) }
+    before { video.update!(upload_session_uri: session_uri, bytes_uploaded: 4) }
 
     it "carries on from the byte youtube asks for" do
       query = stub_chunk("*", received: 7)
@@ -161,9 +167,9 @@ describe Youtube::ResumableUpload do
 
       assert upload.run(deadline: 1.minute.from_now)
 
-      assert video.reload.processing?
+      assert facade.processing?
       assert_equal "vid123", video.video_id
-      assert_empty s3.api_requests
+      assert_equal [:head_object], s3.api_requests.map { |req| req[:operation_name] }.uniq
     end
 
     it "reports an expired session" do
@@ -202,7 +208,7 @@ describe Youtube::ResumableUpload do
 
     assert err.quota?
     assert_equal "Quota exceeded", err.message
-    assert video.reload.pending?
+    assert facade.pending?
     assert_nil video.upload_session_uri
   end
 

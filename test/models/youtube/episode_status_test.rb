@@ -25,6 +25,22 @@ describe Youtube::EpisodeStatus do
     Youtube::EpisodeStatus.new(episode.reload, feed.reload)
   end
 
+  # The whole file has reached youtube
+  def finish_upload(video, video_id = "vid1")
+    video.update!(video_id: video_id, upload_session_uri: nil, uploaded_at: Time.current)
+    video.youtube_episode.mark_as_uploaded!("id" => video_id, "status" => {"uploadStatus" => "uploaded"})
+  end
+
+  # What youtube returns for the video
+  def record(video, upload: "processed", privacy: "public", **status)
+    remote = {"uploadStatus" => upload, "privacyStatus" => privacy}.merge(status.stringify_keys)
+    video.youtube_episode.record_remote("id" => video.video_id, "status" => remote)
+  end
+
+  def replace_file(video)
+    video.youtube_episode.update_delivery_status(source_url: "http://some/older-file.mp4")
+  end
+
   describe ".for_episode" do
     it "has a status for each feed that publishes the episode to youtube" do
       other = create(:public_feed, podcast: podcast)
@@ -102,23 +118,26 @@ describe Youtube::EpisodeStatus do
   describe "with a video" do
     it "follows the video" do
       video = create_video
+      steps = {
+        pending: -> {},
+        uploading: -> { video.update!(upload_session_uri: "https://upload.test/session") },
+        processing: -> { finish_upload(video) },
+        ready: -> { record(video) },
+        published: -> { video.update!(published_at: Time.current) },
+        archived: -> { video.update!(archived_at: Time.current) },
+        rejected: -> { record(video, upload: "rejected") },
+        missing: -> { video.youtube_episode.record_remote(nil) }
+      }
 
-      %w[pending uploading processing].each do |name|
-        video.update!(status: name)
-        assert_equal name.to_sym, status.status
-        assert status.in_progress?
-      end
-
-      video.update!(video_id: "vid1", privacy_status: "public")
-      %w[ready published archived rejected missing].each do |name|
-        video.update!(status: name)
-        assert_equal name.to_sym, status.status
-        refute status.in_progress?
+      steps.each do |name, step|
+        step.call
+        assert_equal name, status.status
+        assert_equal %i[pending uploading processing].include?(name), status.in_progress?
       end
     end
 
     it "links to the video with its privacy" do
-      create_video(video_id: "vid1", status: "published", privacy_status: "unlisted", last_checked_at: 1.hour.ago)
+      create_video(video_id: "vid1", status: "published", privacy_status: "unlisted", checked_at: 1.hour.ago)
 
       assert_equal "https://www.youtube.com/watch?v=vid1", status.url
       assert_equal "unlisted", status.privacy
@@ -147,16 +166,16 @@ describe Youtube::EpisodeStatus do
       assert_equal :archived, status.status
       assert_equal :private_on_youtube, status.hint
 
-      video.update!(status: "archived")
+      video.update!(archived_at: Time.current)
       assert_equal :archived, status.hint
 
-      video.update!(status: "published")
+      video.update!(archived_at: nil)
       config.update!(privacy_status: "private")
       assert_equal :published, status.status
     end
 
     it "is outdated when the episode's file changes" do
-      create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+      replace_file(create_video(video_id: "vid1", status: "published"))
 
       assert_equal :outdated, status.status
       assert_equal :outdated, status.hint
@@ -177,7 +196,8 @@ describe Youtube::EpisodeStatus do
       assert_equal "codec", status.failure_reason
       assert_nil status.error
 
-      video.update!(status: "rejected", rejection_reason: "duplicate")
+      record(video, upload: "rejected", rejectionReason: "duplicate")
+      assert_equal :rejected, status.status
       assert_equal "duplicate", status.rejection_reason
       assert_nil status.failure_reason
     end
@@ -190,10 +210,11 @@ describe Youtube::EpisodeStatus do
         assert_equal :waiting_for_quota, status.status
         refute status.in_progress?
 
-        video.update!(status: "uploading", upload_session_uri: "https://upload.test/session")
+        video.update!(upload_session_uri: "https://upload.test/session")
         assert_equal :uploading, status.status
 
-        video.update!(status: "ready", video_id: "vid1", upload_session_uri: nil, privacy_status: "private")
+        finish_upload(video)
+        record(video, privacy: "private")
         assert_equal :ready, status.status
 
         Youtube::Quota.exhaust!(:queries)
@@ -222,18 +243,21 @@ describe Youtube::EpisodeStatus do
       video = create_video(video_id: "vid1", status: "published", privacy_status: "public")
       refute status.replaceable?
 
-      video.update!(source_guid: "an-older-file")
+      replace_file(video)
       assert status.replaceable?
 
-      video.update!(source_guid: episode.uncut.guid, status: "missing")
+      video.youtube_episode.update_delivery_status(source_url: episode.uncut.url)
+      refute status.replaceable?
+      video.youtube_episode.record_remote(nil)
       assert status.replaceable?
 
-      video.update!(video_id: nil, status: "failed", failure_reason: "sourceMissing")
+      video.update!(video_id: nil, failure_reason: "sourceMissing")
+      assert_equal :failed, status.status
       assert status.replaceable?
     end
 
     it "cannot be replaced without a file, a connection or a place in the feed" do
-      create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+      replace_file(create_video(video_id: "vid1", status: "published"))
       assert status.replaceable?
 
       episode.uncut.update_column(:status, "processing")
@@ -249,15 +273,16 @@ describe Youtube::EpisodeStatus do
     end
 
     it "knows the video that is being replaced" do
-      old = create_video(video_id: "vid1", status: "published", source_guid: "an-older-file")
+      old = create_video(video_id: "vid1", status: "published")
+      replace_file(old)
       assert_nil status.replaced_video
 
-      Youtube::Publisher.new(feed.reload).replace!(old)
+      Youtube::Publisher.new(feed.reload).replace!(status.youtube_episode)
 
       assert_equal :pending, status.status
       assert_equal old, status.replaced_video
 
-      old.update!(status: "archived")
+      old.update!(archived_at: Time.current)
       assert_nil status.replaced_video
     end
 
@@ -268,7 +293,7 @@ describe Youtube::EpisodeStatus do
       assert_empty status.ad_breaks
       assert_empty status.removed_sections
 
-      video.update!(video_id: "vid1", status: "published")
+      finish_upload(video)
 
       assert_equal [60.5, 300], status.ad_breaks
       assert_equal [[300, 320.25]], status.removed_sections

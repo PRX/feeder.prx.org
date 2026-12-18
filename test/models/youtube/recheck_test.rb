@@ -15,8 +15,17 @@ describe Youtube::Recheck do
   end
 
   def create_video(for_episode = episode, **attrs)
-    defaults = {video_id: "vid-#{for_episode.id}", status: "published", privacy_status: "public", last_checked_at: 26.days.ago, api_response: {"id" => "old"}}
+    defaults = {video_id: "vid-#{for_episode.id}", status: "published", privacy_status: "public", checked_at: 26.days.ago, api_response: {snippet: {title: "Kept"}}}
     create(:youtube_video, episode: for_episode, feed: feed, credential: credential, **defaults.merge(attrs))
+  end
+
+  # What feeder has of the video, read afresh
+  def facade(video)
+    video.reload.youtube_episode
+  end
+
+  def title(video)
+    facade(video).remote.dig("snippet", "title")
   end
 
   def resource(video, upload_status: "processed", privacy: "public")
@@ -36,7 +45,7 @@ describe Youtube::Recheck do
 
   it "refreshes what it keeps about videos it has not looked at lately" do
     stale = create_video
-    fresh = create_video(create(:hls_video_episode, podcast: podcast), last_checked_at: 1.day.ago)
+    fresh = create_video(create(:hls_video_episode, podcast: podcast), checked_at: 1.day.ago)
     stub_channels
     list = stub_request(:get, videos_url).with(query: hash_including(id: stale.video_id))
       .to_return(status: 200, body: {items: [resource(stale, privacy: "unlisted")]}.to_json, headers: json)
@@ -44,12 +53,12 @@ describe Youtube::Recheck do
     Youtube::Recheck.run!
 
     assert_requested list, times: 1
-    assert_in_delta Time.current, stale.reload.last_checked_at, 5.seconds
-    assert_equal "On YouTube", stale.api_response.dig("snippet", "title")
-    assert_equal "unlisted", stale.privacy_status
-    assert stale.published?
-    assert_in_delta 1.day.ago, fresh.reload.last_checked_at, 5.seconds
-    assert_equal({"id" => "old"}, fresh.api_response)
+    assert_in_delta Time.current, facade(stale).checked_at, 5.seconds
+    assert_equal "On YouTube", title(stale)
+    assert_equal "unlisted", facade(stale).privacy_status
+    assert facade(stale).published?
+    assert_in_delta 1.day.ago, facade(fresh).checked_at, 5.seconds
+    assert_equal "Kept", title(fresh)
   end
 
   it "finds videos that were deleted or rejected on youtube" do
@@ -60,10 +69,9 @@ describe Youtube::Recheck do
 
     Youtube::Recheck.run!
 
-    assert deleted.reload.missing?
-    assert_nil deleted.api_response
-    assert rejected.reload.rejected?
-    assert_equal "copyright", rejected.rejection_reason
+    assert facade(deleted).missing?
+    assert facade(rejected).rejected?
+    assert_equal "copyright", facade(rejected).rejection_reason
   end
 
   it "finds a missing video again" do
@@ -73,12 +81,23 @@ describe Youtube::Recheck do
 
     Youtube::Recheck.run!
 
-    assert video.reload.ready?
+    assert facade(video).ready?
   end
 
   it "leaves uploads that are still on their way" do
-    create_video(status: "processing")
-    create_video(create(:hls_video_episode, podcast: podcast), video_id: nil, status: "uploading", last_checked_at: nil)
+    create_video(video_id: nil, status: "uploading")
+    stub_channels
+
+    Youtube::Recheck.run!
+
+    assert_not_requested :get, videos_url, query: hash_including({})
+  end
+
+  it "leaves a video that was replaced" do
+    create_video(superseded_at: 1.day.ago)
+    create_video(video_id: nil, status: "pending")
+    Youtube::SyncLog.log!(feeder_type: :episodes, feeder_id: episode.id, external_show_id: "UC1", external_id: "vid-#{episode.id}")
+      .update_column(:updated_at, 26.days.ago)
     stub_channels
 
     Youtube::Recheck.run!
@@ -121,8 +140,8 @@ describe Youtube::Recheck do
 
     Youtube::Recheck.run!
 
-    assert video.reload.published?
-    assert_equal({"id" => "old"}, video.api_response)
+    assert facade(video).published?
+    assert_equal "Kept", title(video)
   end
 
   it "stops for the day when the quota is used up" do
@@ -134,7 +153,7 @@ describe Youtube::Recheck do
       Youtube::Recheck.run!
 
       assert Youtube::Quota.exhausted?(:queries)
-      assert video.reload.published?
+      assert facade(video).published?
 
       Youtube::Recheck.run!
       assert_requested channels, times: 1
@@ -143,17 +162,17 @@ describe Youtube::Recheck do
 
   it "deletes what it could not refresh in 30 days" do
     credential.mark_revoked!
-    expired = create_video(last_checked_at: 31.days.ago)
-    recent = create_video(create(:hls_video_episode, podcast: podcast), last_checked_at: 29.days.ago)
-    orphan = create_video(create(:hls_video_episode, podcast: podcast), credential: nil, channel_id: "UC1", last_checked_at: 40.days.ago)
+    expired = create_video(checked_at: 31.days.ago)
+    recent = create_video(create(:hls_video_episode, podcast: podcast), checked_at: 29.days.ago)
+    orphan = create_video(create(:hls_video_episode, podcast: podcast), credential: nil, channel_id: "UC1", checked_at: 40.days.ago)
 
     Youtube::Recheck.run!
 
-    assert_nil expired.reload.api_response
-    assert_equal "vid-#{episode.id}", expired.video_id
-    assert expired.published?
-    assert_equal({"id" => "old"}, recent.reload.api_response)
-    assert_nil orphan.reload.api_response
+    assert_nil facade(expired).sync_log.api_response
+    assert_equal "vid-#{episode.id}", facade(expired).sync_log.external_id
+    assert facade(expired).published?
+    assert_equal "Kept", title(recent)
+    assert_nil facade(orphan).sync_log.api_response
   end
 
   it "does nothing when youtube is not set up" do

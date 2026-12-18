@@ -10,7 +10,6 @@ module Youtube
     EXPIRES_AFTER = 30.days
     # The most videos of one channel looked at in a run, at 50 to a call
     MAX_VIDEOS = 500
-    RECHECKED = %w[ready published archived failed rejected missing].freeze
 
     attr_reader :credential
 
@@ -22,10 +21,10 @@ module Youtube
       forget_expired
     end
 
-    # A snapshot that could not be refreshed in time is deleted
+    # A copy that could not be refreshed in time is deleted
     def self.forget_expired
-      Youtube::Video.where.not(api_response: nil)
-        .where("last_checked_at IS NULL OR last_checked_at < ?", EXPIRES_AFTER.ago)
+      Youtube::SyncLog.where.not(api_response: nil)
+        .where("updated_at < ?", EXPIRES_AFTER.ago)
         .update_all(api_response: nil)
     end
 
@@ -56,14 +55,21 @@ module Youtube
       return if videos.empty?
 
       found = credential.api.videos(videos.map(&:video_id))
-      videos.each { |video| video.record_remote(found[video.video_id]) }
+      videos.each { |video| video.youtube_episode.record_remote(found[video.video_id]) }
     end
 
-    # The longest unchecked first
+    # Videos whose sync log is the oldest, the longest unchecked first
     def stale_videos
-      credential.videos.where(status: RECHECKED).where.not(video_id: nil)
-        .where("last_checked_at IS NULL OR last_checked_at < ?", STALE_AFTER.ago)
-        .order(Arel.sql("last_checked_at ASC NULLS FIRST"), :id)
+      logged = <<~SQL.squish
+        INNER JOIN sync_logs ON sync_logs.feeder_id = youtube_videos.episode_id
+          AND sync_logs.external_show_id = youtube_videos.channel_id
+          AND sync_logs.external_id = youtube_videos.video_id
+      SQL
+
+      credential.videos.current.joins(logged).includes(:episode)
+        .where(sync_logs: {integration: Youtube::SyncLog.integrations[:youtube], feeder_type: "episodes"})
+        .where("sync_logs.updated_at < ?", STALE_AFTER.ago)
+        .order(Arel.sql("sync_logs.updated_at ASC"), :id)
         .limit(MAX_VIDEOS).to_a
     end
   end

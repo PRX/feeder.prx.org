@@ -211,24 +211,27 @@ describe Youtube::Credential do
 
   it "forgets what youtube returned about its videos when it is removed" do
     credential = create(:youtube_credential)
-    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published", api_response: {"id" => "vid1"})
+    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published")
+    other = create(:youtube_video, video_id: "vid2", status: "published")
     stub_revoke
 
     assert credential.destroy
 
-    assert_nil video.reload.api_response
+    assert_nil video.reload.youtube_episode.sync_log.api_response
+    assert_equal "vid1", video.youtube_episode.sync_log.external_id
     assert_nil video.credential_id
     assert_equal "vid1", video.video_id
+    assert other.youtube_episode.sync_log.api_response.present?
   end
 
   it "keeps its videos as they are when it cannot be removed" do
     credential = create(:youtube_credential)
-    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published", api_response: {"id" => "vid1"})
+    video = create(:youtube_video, credential: credential, video_id: "vid1", status: "published")
     stub_revoke(status: 500)
 
     refute credential.destroy
 
-    assert_equal({"id" => "vid1"}, video.reload.api_response)
+    assert_equal "vid1", video.reload.youtube_episode.sync_log.api_response["id"]
     assert_equal credential.id, video.credential_id
   end
 

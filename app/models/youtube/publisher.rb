@@ -8,12 +8,12 @@ module Youtube
   # Nothing here waits on YouTube. What goes wrong with a video is recorded
   # on its row, and the rest carry on, so a run never fails for one of them.
   class Publisher
-    # A replaced video in one of these may still be showing on YouTube
-    SHOWING = %w[processing ready published].freeze
     STALLED_AFTER = 2.minutes
     # In case YouTube doesn't list a new video straight away
     MISSING_GRACE = 15.minutes
     CLEARED = {last_error: nil, error_count: 0, retry_after: nil}.freeze
+    # A video in one of these is no longer up, so there is nothing to hide
+    GONE = %w[deleted failed rejected].freeze
 
     attr_reader :feed, :binding, :config, :credential
 
@@ -22,134 +22,187 @@ module Youtube
       @binding = feed.youtube_channel_feed_binding
       @config = feed.youtube_config
       @credential = binding.credential
-      @metadata = {}
     end
 
+    # Do what YouTube has to be asked for, and mark where that leaves each
+    # episode's video
     def publish!
-      adopt_videos
-      recheck_failures
-      replace_outdated
-      queue_uploads
-      enqueue_stalled_uploads
-      check_processing
-      sync_videos
-      retire_replaced
+      update_youtube
+      mark_deliveries!
 
       videos
-    rescue Youtube::Credential::RevokedError
-      Rails.logger.warn("YouTube credential needs reconnecting", feed_id: feed.id, youtube_credential_id: credential.id)
-      videos
+    end
+
+    # The feed's episodes with a video on its channel, or due one
+    def episodes
+      @episodes ||= load_episodes
     end
 
     # The feed's videos on its channel, not counting any that were replaced
     def videos
-      @videos ||= Youtube::Video.current.where(feed_id: feed.id, channel_id: binding.channel_id).includes(:episode).order(:id).to_a
+      episodes.filter_map(&:video)
     end
 
-    # Videos the publishing pipeline has to come back for
+    # Bring each episode's delivery status in line with where its video
+    # stands. Returns the episodes the pipeline has to come back for.
+    def mark_deliveries!
+      episodes.each(&:sync_delivery_status!)
+      unfinished
+    end
+
+    # Episodes with a video the publishing pipeline has to come back for
     def unfinished
-      (videos + replaced).select(&:unfinished?)
+      episodes.select(&:unfinished?)
     end
 
-    # Start a new upload in place of a video, which stays as it is on
-    # YouTube until the new one is live. Nothing happens without a file.
-    def replace!(video)
-      return if video.episode.youtube_source.nil?
+    # Start a new upload in place of an episode's video, which stays as it
+    # is on YouTube until the new one is live. Nothing happens without a file.
+    def replace!(episode)
+      return if episode.source.nil?
 
+      video = episode.video
       replacement = Youtube::Video.transaction do
-        video.video_id.present? ? video.update!(superseded_at: Time.current) : video.destroy!
-        Youtube::Video.create_for!(video.episode, feed)
+        if video&.video_id.present?
+          # one that YouTube failed, rejected or lost has nothing left to hide
+          hidden = episode.error_state? ? Time.current : video.archived_at
+          video.update!(superseded_at: Time.current, archived_at: hidden)
+        else
+          video&.destroy!
+        end
+
+        Youtube::Video.create_for!(episode.feeder_episode, feed)
       end
 
+      episode.reload
       Youtube::UploadVideoJob.perform_later(replacement)
       replacement
     end
 
     private
 
+    def update_youtube
+      restart_uploads
+      replace_outdated
+      start_uploads
+      check_processing
+      sync_videos
+      retire_replaced
+    rescue Youtube::Credential::RevokedError
+      Rails.logger.warn("YouTube credential needs reconnecting", feed_id: feed.id, youtube_credential_id: credential.id)
+    end
+
     def api
       @api ||= credential.api
     end
 
-    # Videos an earlier connection to the channel uploaded for this podcast
-    # belong to this feed now.
-    def adopt_videos
-      Youtube::Video
-        .where(channel_id: binding.channel_id, episode_id: Episode.with_deleted.where(podcast_id: feed.podcast_id).select(:id))
-        .where("feed_id IS DISTINCT FROM ? OR credential_id IS DISTINCT FROM ?", feed.id, credential.id)
-        .update_all(feed_id: feed.id, credential_id: credential.id)
+    def channel_id
+      binding.channel_id
     end
 
-    # An upload that failed is tried again once what stopped it has changed
-    def recheck_failures
-      videos.select { |video| video.failed? && video.video_id.blank? }.each do |video|
-        if video.source.nil?
-          # the episode has a new file, which gets an upload of its own
-          video.destroy!
-          videos.delete(video)
-        elsif fixed?(video)
-          video.update!(status: :pending, failure_reason: nil, **CLEARED)
-          Youtube::UploadVideoJob.perform_later(video)
-        end
+    # Everything the episodes need is loaded in a few queries, however many
+    # videos the feed has
+    def load_episodes
+      adopt_videos
+
+      videos = Youtube::Video.where(feed_id: feed.id, channel_id: channel_id)
+        .merge(Youtube::Video.current.or(Youtube::Video.showing))
+        .includes(:episode).order(:id).to_a
+      current, replaced = videos.partition { |video| video.superseded_at.nil? }
+      current = current.index_by(&:episode_id)
+      replaced = replaced.group_by(&:episode_id)
+
+      candidates = upload_candidates
+      feeder_episodes = (videos.map(&:episode) + candidates).uniq
+      ids = feeder_episodes.map(&:id)
+      statuses = Youtube::EpisodeDeliveryStatus.latest(ids, channel_id: channel_id).index_by(&:episode_id)
+      logs = Youtube::SyncLog.episodes.where(feeder_id: ids, external_show_id: channel_id).index_by(&:feeder_id)
+      live = live_episode_ids(ids)
+      scheduled = scheduled_episode_ids(ids)
+      due = candidates.map(&:id).to_set
+
+      feeder_episodes.map do |episode|
+        Youtube::Episode.new(
+          feeder_episode: episode,
+          feed: feed,
+          video: current[episode.id],
+          replaced: replaced[episode.id] || [],
+          delivery_status: statuses[episode.id],
+          sync_log: logs[episode.id],
+          live: live.include?(episode.id),
+          scheduled: scheduled.include?(episode.id),
+          candidate: due.include?(episode.id)
+        )
       end
     end
 
-    # Only for what feeder checks itself, before YouTube is sent anything
-    def fixed?(video)
-      case video.failure_reason
-      when "invalidMetadata" then metadata(video).problems.empty?
-      when "tooLong" then long_uploads?
-      else false
-      end
-    end
-
-    # The channel may have been verified since an upload was refused
-    def long_uploads?
-      return @long_uploads if defined?(@long_uploads)
-
-      credential.refresh_channel! unless credential.long_uploads?
-      @long_uploads = credential.long_uploads?
-    rescue Youtube::ApiError, Youtube::Oauth::Error
-      @long_uploads = false
-    end
-
-    # A new file is uploaded when the feed says to, or when the old one
-    # never made it onto YouTube
-    def replace_outdated
-      outdated = videos.select { |video| video.outdated? && (config.on_media_change_replace? || video.failed? || video.rejected?) }
-      return if outdated.empty?
-
-      scheduled = scheduled_episode_ids(outdated.map(&:episode_id))
-      outdated.each do |video|
-        replacement = replace!(video) if scheduled.include?(video.episode_id)
-        videos[videos.index(video)] = replacement if replacement
-      end
-    end
-
-    # Scheduled episodes upload ahead of time, so YouTube has processed the
-    # video by the release. The soonest release goes first.
-    def queue_uploads
-      videos # loaded first, so the new ones are only added once
-
-      upload_candidates.each do |episode|
-        video = Youtube::Video.create_for!(episode, feed)
-        videos << video
-        Youtube::UploadVideoJob.perform_later(video)
-      rescue ActiveRecord::RecordNotUnique
-        # another run queued it first
-      end
-    end
-
+    # Episodes due a video that have none on the channel. Scheduled
+    # episodes upload ahead of time, so YouTube has processed the video by
+    # the release. The soonest release goes first.
     def upload_candidates
       return [] if config.publish_after.nil?
 
-      taken = Youtube::Video.current.where(channel_id: binding.channel_id).select(:episode_id)
+      taken = Youtube::Video.current.where(channel_id: channel_id).select(:episode_id)
       feed.episodes.includes(:uncut, :contents)
         .where(medium: %i[video passthru])
         .where("episodes.published_at > ?", config.publish_after)
         .where.not(id: taken)
         .reorder(published_at: :asc)
         .select(&:youtube_source)
+    end
+
+    # Released episodes in the feed, however many of them its RSS displays
+    def live_episode_ids(ids)
+      ::Episode.in_feed(feed).where(id: ids).pluck(:id).to_set
+    end
+
+    # Episodes in the feed with a release time, which may be still to come
+    def scheduled_episode_ids(ids)
+      feed.episodes.where(id: ids).where.not(published_at: nil).pluck(:id).to_set
+    end
+
+    # Videos an earlier connection to the channel uploaded for this podcast
+    # belong to this feed now.
+    def adopt_videos
+      Youtube::Video
+        .where(channel_id: channel_id, episode_id: ::Episode.with_deleted.where(podcast_id: feed.podcast_id).select(:id))
+        .where("feed_id IS DISTINCT FROM ? OR credential_id IS DISTINCT FROM ?", feed.id, credential.id)
+        .update_all(feed_id: feed.id, credential_id: credential.id)
+    end
+
+    # An upload that feeder stopped is dropped once the episode has another
+    # file, which gets an upload of its own, and goes again once what
+    # stopped it has changed
+    def restart_uploads
+      episodes.each do |episode|
+        video = episode.video
+        next unless video && video.video_id.blank? && video.failure_reason.present?
+
+        if !episode.source_current?
+          episode.drop_upload!
+        elsif episode.fixed?
+          video.update!(failure_reason: nil, **CLEARED)
+          Youtube::UploadVideoJob.perform_later(video)
+        end
+      end
+    end
+
+    def replace_outdated
+      episodes.each { |episode| replace!(episode) if episode.replace_outdated? }
+    end
+
+    def start_uploads
+      episodes.each do |episode|
+        next unless episode.video.nil? && episode.candidate?
+
+        video = Youtube::Video.create_for!(episode.feeder_episode, feed)
+        episode.reload
+        Youtube::UploadVideoJob.perform_later(video)
+      rescue ActiveRecord::RecordNotUnique
+        # another run queued it first
+        episode.reload
+      end
+
+      enqueue_stalled_uploads
     end
 
     # Uploads whose job was lost, or whose wait is over
@@ -163,13 +216,14 @@ module Youtube
 
     # Ask YouTube, in one call, about the videos it was still processing
     def check_processing
-      processing = videos.select { |video| video.processing? && video.video_id.present? && !video.waiting? }
+      processing = episodes.select { |episode| episode.processing? && !episode.video.waiting? }
       return if processing.empty? || quota_exhausted?
 
-      found = api.videos(processing.map(&:video_id))
-      processing.each do |video|
+      found = api.videos(processing.map { |episode| episode.video.video_id })
+      processing.each do |episode|
+        video = episode.video
         resource = found[video.video_id]
-        video.record_remote(resource) if resource || video.uploaded_at.nil? || video.uploaded_at < MISSING_GRACE.ago
+        episode.record_remote(resource) if resource || video.uploaded_at.nil? || video.uploaded_at < MISSING_GRACE.ago
       end
     rescue Youtube::ApiError => error
       Youtube::Quota.exhaust!(:queries) if error.quota?
@@ -180,18 +234,14 @@ module Youtube
     end
 
     def sync_videos
-      uploaded = videos.select { |video| video.video_id.present? }
-      episode_ids = uploaded.map(&:episode_id)
-      live = live_episode_ids(episode_ids)
-      scheduled = scheduled_episode_ids(episode_ids)
+      episodes.each do |episode|
+        video = episode.video
+        next if video.nil? || video.video_id.blank? || video.waiting?
 
-      uploaded.each do |video|
-        next if video.waiting?
-
-        sync(video, live.include?(video.episode_id), scheduled.include?(video.episode_id))
+        sync(episode)
         forget_retry(video)
       rescue Youtube::ApiError => error
-        record_error(video, error)
+        record_error(episode, video, error)
       rescue Youtube::Oauth::Error => error
         # no token, so there is nothing to try the other videos with
         video.retry_later!(error.message)
@@ -199,82 +249,58 @@ module Youtube
       end
     end
 
-    # Released episodes in the feed, however many of them its RSS displays
-    def live_episode_ids(ids)
-      Episode.in_feed(feed).where(id: ids).pluck(:id).to_set
-    end
+    # Each call is one the episode lists as work, so a run does what the
+    # pipeline came back for
+    def sync(episode)
+      go_live(episode) if episode.sync_work.include?(:go_live)
 
-    # Episodes in the feed with a release time, which may be still to come
-    def scheduled_episode_ids(ids)
-      feed.episodes.where(id: ids).where.not(published_at: nil).pluck(:id).to_set
-    end
+      work = episode.sync_work
+      return if work.include?(:go_live)
+      return if work.include?(:details) && !update_remote(episode, details: true)
 
-    def sync(video, live, scheduled)
-      if live
-        go_live(video) if video.ready? || video.archived?
-        keep_current(video) if video.published?
-      elsif video.published? || video.ready?
-        if video.privacy_status == "private"
-          # nothing to hide, and a video uploaded ahead waits for its release
-          archive(video) unless video.ready? && scheduled
-        elsif config.on_unpublish_make_private?
-          archive(video)
-        end
-      end
+      add_to_playlist(episode) if work.include?(:playlist)
+      archive(episode) if work.include?(:archive)
     end
 
     # The feed's privacy choice applies when a video goes live, and not to
     # one that already has
-    def go_live(video)
+    def go_live(episode)
+      video = episode.video
       privacy = config.privacy_status
-      details = details_changed?(video)
+      details = episode.details_changed?
 
-      if video.privacy_status != privacy || details
-        return unless update_remote(video, privacy: privacy, details: details)
+      if episode.privacy_status != privacy || details
+        return unless update_remote(episode, privacy: privacy, details: details)
       end
 
-      video.update!(status: :published, published_at: video.published_at || Time.current, archived_at: nil, **CLEARED)
-    end
-
-    def keep_current(video)
-      return if details_changed?(video) && !update_remote(video, details: true)
-
-      add_to_playlist(video)
+      video.update!(published_at: video.published_at || Time.current, archived_at: nil, **CLEARED)
     end
 
     # The feed's on_unpublish choice is the consent to this privacy change
-    def archive(video)
-      if video.privacy_status != "private"
-        return unless update_remote(video, privacy: "private")
+    def archive(episode)
+      if episode.privacy_status != "private"
+        return unless update_remote(episode, privacy: "private")
       end
 
-      video.update!(status: :archived, archived_at: Time.current, **CLEARED)
+      episode.video.update!(archived_at: Time.current, **CLEARED)
     end
 
     # A replaced video stays up until the one that replaced it is live, or
     # its episode leaves the feed. Replacing it was the consent to hide it.
     def retire_replaced
-      return if replaced.empty?
+      replaced = episodes.flat_map { |episode| episode.replaced.map { |video| [episode, video] } }
 
-      live = live_episode_ids(replaced.map(&:episode_id))
-      current = videos.index_by(&:episode_id)
-
-      replaced.each do |video|
+      replaced.each do |episode, video|
         next if video.waiting?
 
-        gone = !live.include?(video.episode_id) && config.on_unpublish_make_private?
-        retire(video) if gone || current[video.episode_id]&.published?
+        retire(episode, video) if episode.retire_work
         forget_retry(video)
       rescue Youtube::ApiError => error
-        record_error(video, error)
+        record_error(episode, video, error)
       rescue Youtube::Oauth::Error => error
         video.retry_later!(error.message)
         break
       end
-    end
-
-    def replaced
-      @replaced ||= Youtube::Video.replaced.where(feed_id: feed.id, channel_id: binding.channel_id, status: SHOWING).order(:id).to_a
     end
 
     # A call that failed no longer needs making, so nothing waits on it
@@ -282,13 +308,21 @@ module Youtube
       video.update!(**CLEARED) if video.retry_after&.past?
     end
 
-    def retire(video)
-      if video.privacy_status != "private"
-        return unless update_remote(video, privacy: "private")
+    def retire(episode, video)
+      return if wait_for_quota?(video)
+
+      current = api.videos([video.video_id])[video.video_id]
+      status = current&.dig("status") || {}
+      if current && !GONE.include?(status["uploadStatus"]) && status["privacyStatus"] != "private"
+        api.update_video(episode.metadata.status_body(current, privacy_status: "private"))
       end
 
       remove_from_playlist(video)
-      video.update!(status: :archived, archived_at: Time.current, **CLEARED)
+      retired(video)
+    end
+
+    def retired(video)
+      video.update!(archived_at: Time.current, **CLEARED)
     end
 
     def remove_from_playlist(video)
@@ -304,35 +338,28 @@ module Youtube
 
     # One update for everything that differs. Without a privacy to set, the
     # video keeps the one it has on YouTube. False when nothing was sent.
-    def update_remote(video, privacy: nil, details: false)
+    def update_remote(episode, privacy: nil, details: false)
+      video = episode.video
       return false if wait_for_quota?(video)
 
       current = api.videos([video.video_id])[video.video_id]
-      video.record_remote(current)
-      return false if video.missing? || video.failed? || video.rejected?
+      episode.record_remote(current)
+      return false if episode.error_state? || episode.processing?
 
-      privacy ||= video.privacy_status
-      meta = metadata(video)
+      privacy ||= episode.privacy_status
+      meta = episode.metadata
       body = details ? meta.update_body(current, privacy_status: privacy) : meta.status_body(current, privacy_status: privacy)
-      updated = api.update_video(body)
+      updated = current.deep_merge(api.update_video(body).slice("snippet", "status"))
+      updated["status"] = (updated["status"] || {}).merge("privacyStatus" => privacy)
 
-      video.update!(
-        privacy_status: privacy,
-        metadata_digest: details ? meta.digest : video.metadata_digest,
-        api_response: current.merge(updated.slice("snippet", "status")),
-        **CLEARED
-      )
+      episode.record_remote(updated)
+      video.update!(metadata_digest: details ? meta.digest : video.metadata_digest, **CLEARED)
       true
     end
 
-    # Details that feeder may not shorten stay as they are on YouTube
-    def details_changed?(video)
-      meta = metadata(video)
-      meta.digest != video.metadata_digest && meta.problems.empty?
-    end
-
-    def add_to_playlist(video)
-      return if binding.playlist_id.blank? || video.playlist_item_id.present? || wait_for_quota?(video)
+    def add_to_playlist(episode)
+      video = episode.video
+      return if wait_for_quota?(video)
 
       video.update!(playlist_item_id: api.add_to_playlist(binding.playlist_id, video.video_id), **CLEARED)
     rescue Youtube::ApiError => error
@@ -341,11 +368,11 @@ module Youtube
       video.update!(playlist_item_id: api.playlist_item_id(binding.playlist_id, video.video_id), **CLEARED)
     end
 
-    def record_error(video, error)
+    def record_error(episode, video, error)
       if error.quota?
         video.update!(last_error: error.description, retry_after: Youtube::Quota.exhaust!(:queries))
       elsif error.reason == "videoNotFound"
-        video.record_remote(nil)
+        video.superseded_at.present? ? retired(video) : episode.record_remote(nil)
       else
         expire_token if error.unauthorized?
         video.retry_later!(error.description)
@@ -368,10 +395,6 @@ module Youtube
 
       video.update!(retry_after: Youtube::Quota.exhausted_until(:queries)) unless video.waiting?
       true
-    end
-
-    def metadata(video)
-      @metadata[video.id] ||= Youtube::Metadata.new(video.episode, feed)
     end
   end
 end

@@ -424,7 +424,7 @@ describe PublishFeedJob do
         job.stub(:publish_rss, ->(*) { calls << :rss }) do
           job.perform(podcast, PublishingPipelineState.start_pipeline!(podcast))
 
-          assert video.reload.processing?
+          assert_equal :processing, video.reload.youtube_episode.status
           assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
 
           # what Podcast.release! does every five minutes
@@ -434,7 +434,7 @@ describe PublishFeedJob do
       end
 
       assert_equal [:rss, :rss], calls
-      assert video.reload.published?
+      assert_equal :published, video.reload.youtube_episode.status
       assert PublishingPipelineState.complete?(podcast)
       assert_empty PublishingPipelineState.latest_failed_podcasts
     end
@@ -458,7 +458,7 @@ describe PublishFeedJob do
       assert_includes statuses, "error_integration"
       assert PublishingPipelineState.complete?(podcast)
       assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
-      assert video.reload.ready?
+      assert_equal :ready, video.reload.youtube_episode.status
       assert_match(/quotaExceeded/, video.last_error)
     end
 

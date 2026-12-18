@@ -171,7 +171,9 @@ module Youtube
 
     # What YouTube returned about the channel's videos goes with the grant
     def forget_video_snapshots
-      videos.update_all(api_response: nil)
+      Youtube::SyncLog.episodes
+        .where(external_show_id: channel_id, feeder_id: videos.select(:episode_id))
+        .update_all(api_response: nil)
     end
 
     # YouTube's developer policies require revoking the grant on disconnect

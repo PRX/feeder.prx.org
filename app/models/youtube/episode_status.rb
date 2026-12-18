@@ -10,7 +10,9 @@ module Youtube
     # Statuses with a line of explanation
     HINTED = %i[archived disconnected incomplete missing not_publishable outdated waiting_for_quota].freeze
 
-    attr_reader :episode, :feed, :video
+    attr_reader :episode, :feed, :youtube_episode
+
+    delegate :video, to: :youtube_episode
 
     # One for each feed whose channel has, or is due, a video of the episode
     def self.for_episode(episode)
@@ -25,7 +27,7 @@ module Youtube
     def initialize(episode, feed)
       @episode = episode
       @feed = feed
-      @video = episode.youtube_video(feed.youtube_channel_feed_binding.channel_id)
+      @youtube_episode = Youtube::Episode.new(feeder_episode: episode, feed: feed)
     end
 
     def shown?
@@ -42,15 +44,15 @@ module Youtube
     end
 
     def url
-      video.url if video&.video_id.present? && !video.missing?
+      youtube_episode.url
     end
 
     def privacy
-      video.privacy_status if url
+      youtube_episode.privacy_status if url
     end
 
     def checked_at
-      video && (video.last_checked_at || video.updated_at)
+      youtube_episode.checked_at
     end
 
     def replaceable?
@@ -59,18 +61,15 @@ module Youtube
 
     # The video being replaced, while it may still be the one on YouTube
     def replaced_video
-      return @replaced_video if defined?(@replaced_video)
-
-      showing = Youtube::Publisher::SHOWING
-      @replaced_video = video && episode.youtube_videos.replaced.where(channel_id: video.channel_id, status: showing).order(:superseded_at).last
+      youtube_episode.replaced.max_by(&:superseded_at) if video
     end
 
     def hint
-      if status == :archived && video.published?
+      if status == :archived && youtube_episode.published?
         :private_on_youtube
       elsif HINTED.include?(status)
         status
-      elsif status == :ready && video.privacy_status == "private"
+      elsif status == :ready && youtube_episode.privacy_status == "private"
         :ready
       end
     end
@@ -80,20 +79,20 @@ module Youtube
       video&.last_error.presence
     end
 
-    # YouTube's own word for why it failed or rejected the video
+    # Why the upload was stopped, or YouTube's own word for why it failed
     def failure_reason
-      video.failure_reason if status == :failed && error.nil?
+      youtube_episode.failure_reason if status == :failed && error.nil?
     end
 
     def rejection_reason
-      video.rejection_reason if status == :rejected
+      youtube_episode.rejection_reason if status == :rejected
     end
 
     # Why a change to the episode's details wasn't sent to YouTube
     def details_problem
-      return unless url && !video.outdated?
+      return unless url && !youtube_episode.outdated?
 
-      meta = Youtube::Metadata.new(episode, feed)
+      meta = youtube_episode.metadata
       meta.problem_message if meta.digest != video.metadata_digest && meta.problems.any?
     end
 
@@ -113,21 +112,23 @@ module Youtube
     end
 
     def video_status
-      if video.failed?
+      state = youtube_episode.status
+
+      if state == :failed
         (video.failure_reason == "tooLong") ? :too_long : :failed
-      elsif video.rejected? || video.missing?
-        video.status.to_sym
+      elsif state == :rejected || state == :missing
+        state
       elsif video.uploadable?
         upload_status
-      elsif video.outdated?
+      elsif youtube_episode.outdated?
         :outdated
-      elsif video.ready? && episode.published? && Youtube::Quota.exhausted?(:queries)
+      elsif state == :ready && episode.published? && Youtube::Quota.exhausted?(:queries)
         :waiting_for_quota
-      elsif video.published? && video.privacy_status == "private" && config.privacy_status != "private"
+      elsif state == :published && youtube_episode.privacy_status == "private" && config.privacy_status != "private"
         # made private on YouTube itself, which feeder leaves alone
         :archived
       else
-        video.status.to_sym
+        state
       end
     end
 
@@ -137,7 +138,7 @@ module Youtube
       elsif video.upload_session_uri.blank? && Youtube::Quota.exhausted?(:uploads)
         :waiting_for_quota
       else
-        video.status.to_sym
+        youtube_episode.status
       end
     end
 

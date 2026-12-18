@@ -81,7 +81,7 @@ module Youtube
       if video.source.nil? || (video.upload_session_uri.blank? && !scheduled?(video))
         # The episode's file was replaced or removed, or the episode was
         # unpublished or taken out of the feed, so this one is abandoned
-        video.destroy
+        video.youtube_episode.drop_upload!
         false
       elsif video.upload_session_uri.present?
         true
@@ -97,7 +97,7 @@ module Youtube
     end
 
     def scheduled?(video)
-      video.feed.episodes.where.not(published_at: nil).exists?(id: video.episode_id)
+      video.youtube_episode.scheduled?
     end
 
     # The channel may have been verified since it was connected

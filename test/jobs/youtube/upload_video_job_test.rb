@@ -27,6 +27,11 @@ describe Youtube::UploadVideoJob do
     end
   end
 
+  # Where feeder has the video, read afresh
+  def state
+    video.reload.youtube_episode.status
+  end
+
   def with_cache(&block)
     Rails.stub(:cache, ActiveSupport::Cache::MemoryStore.new, &block)
   end
@@ -55,7 +60,7 @@ describe Youtube::UploadVideoJob do
 
     assert_requested start
     assert_requested finish
-    assert video.reload.processing?
+    assert_equal :processing, state
     assert_equal "vid123", video.video_id
     assert_nil video.lock_token
     assert_nil video.locked_until
@@ -77,7 +82,7 @@ describe Youtube::UploadVideoJob do
     perform
 
     assert_no_upload
-    assert video.reload.pending?
+    assert_equal :pending, state
     refute_nil video.lock_token
   end
 
@@ -94,7 +99,7 @@ describe Youtube::UploadVideoJob do
   end
 
   it "does nothing once the video has uploaded" do
-    video.update!(status: "processing", video_id: "vid123")
+    video.update!(video_id: "vid123")
 
     perform
 
@@ -115,7 +120,7 @@ describe Youtube::UploadVideoJob do
     perform
 
     assert_no_upload
-    assert video.reload.pending?
+    assert_equal :pending, state
   end
 
   it "does not upload through a credential that needs reconnecting" do
@@ -124,7 +129,7 @@ describe Youtube::UploadVideoJob do
     perform
 
     assert_no_upload
-    assert video.reload.pending?
+    assert_equal :pending, state
   end
 
   it "notes a credential that google no longer honors" do
@@ -134,18 +139,20 @@ describe Youtube::UploadVideoJob do
     perform
 
     assert credential.reload.revoked?
-    assert video.reload.pending?
+    assert_equal :pending, state
     assert_equal "The YouTube channel needs reconnecting.", video.last_error
     assert_nil video.lock_token
   end
 
   it "abandons a video whose episode has a new file" do
-    video.update!(source_guid: "an-older-file", upload_session_uri: session_uri)
+    video.update!(upload_session_uri: session_uri)
+    video.youtube_episode.update_delivery_status(source_url: "http://some/older-file.mp4")
 
     perform
 
     assert_no_upload
     assert_empty Youtube::Video.where(id: video.id)
+    assert_nil Youtube::EpisodeDeliveryStatus.current(episode, channel_id: "UC1")
   end
 
   it "abandons a video whose episode was unpublished or left the feed" do
@@ -167,14 +174,14 @@ describe Youtube::UploadVideoJob do
   end
 
   it "finishes an upload that started before its episode was unpublished" do
-    video.update!(status: "uploading", upload_session_uri: session_uri)
+    video.update!(upload_session_uri: session_uri)
     episode.update_column(:published_at, nil)
     finish = stub_finish
 
     perform
 
     assert_requested finish, at_least_times: 1
-    assert video.reload.processing?
+    assert_equal :processing, state
   end
 
   describe "quota" do
@@ -186,12 +193,12 @@ describe Youtube::UploadVideoJob do
 
         assert_no_upload
         assert_equal resets.to_i, video.reload.retry_after.to_i
-        assert video.pending?
+        assert_equal :pending, state
       end
     end
 
     it "finishes an upload that started before the quota ran out" do
-      video.update!(status: "uploading", upload_session_uri: session_uri, source_size: 10)
+      video.update!(upload_session_uri: session_uri)
       finish = stub_finish
 
       with_cache do
@@ -200,7 +207,7 @@ describe Youtube::UploadVideoJob do
       end
 
       assert_requested finish
-      assert video.reload.processing?
+      assert_equal :processing, state
     end
 
     it "stops every upload when youtube says the quota is used up" do
@@ -212,7 +219,7 @@ describe Youtube::UploadVideoJob do
         assert Youtube::Quota.exhausted?(:uploads)
         assert_equal Youtube::Quota.exhausted_until(:uploads).to_i, video.reload.retry_after.to_i
       end
-      assert video.pending?
+      assert_equal :pending, state
       assert_match(/quotaExceeded/, video.last_error)
       assert_equal 0, video.error_count
     end
@@ -228,7 +235,7 @@ describe Youtube::UploadVideoJob do
           assert_equal 6.hours.from_now, video.reload.retry_after
         end
       end
-      assert video.pending?
+      assert_equal :pending, state
     end
   end
 
@@ -239,7 +246,7 @@ describe Youtube::UploadVideoJob do
       freeze_time do
         perform
 
-        assert video.reload.pending?
+        assert_equal :pending, state
         assert_equal 2.minutes.from_now, video.retry_after
         assert_equal 1, video.error_count
         assert_equal "YouTube returned 503", video.last_error
@@ -251,7 +258,7 @@ describe Youtube::UploadVideoJob do
 
       perform
 
-      assert video.reload.pending?
+      assert_equal :pending, state
       assert video.waiting?
       assert_equal 1, video.error_count
     end
@@ -262,7 +269,7 @@ describe Youtube::UploadVideoJob do
 
       perform
 
-      assert video.reload.uploading?
+      assert_equal :uploading, state
       assert video.waiting?
       assert_equal session_uri, video.upload_session_uri
     end
@@ -282,7 +289,7 @@ describe Youtube::UploadVideoJob do
 
       perform
 
-      assert video.reload.failed?
+      assert_equal :failed, state
       assert_equal "invalidCategoryId", video.failure_reason
       assert_equal "invalidCategoryId: Refused", video.last_error
       assert_nil video.retry_after
@@ -293,12 +300,12 @@ describe Youtube::UploadVideoJob do
 
       perform
 
-      assert video.reload.failed?
+      assert_equal :failed, state
       assert_equal "sourceMissing", video.failure_reason
     end
 
     it "starts again when the upload session has expired" do
-      video.update!(status: "uploading", upload_session_uri: session_uri, bytes_uploaded: 4, source_size: 10)
+      video.update!(upload_session_uri: session_uri, bytes_uploaded: 4)
       stub_request(:put, session_uri).to_return(status: 404)
 
       perform
@@ -306,7 +313,7 @@ describe Youtube::UploadVideoJob do
       assert_nil video.reload.upload_session_uri
       assert_equal 0, video.bytes_uploaded
       assert video.waiting?
-      assert video.uploading?
+      assert_equal :pending, state
     end
   end
 
@@ -317,7 +324,7 @@ describe Youtube::UploadVideoJob do
       perform
 
       assert_no_upload
-      assert video.reload.failed?
+      assert_equal :failed, state
       assert_equal "invalidMetadata", video.failure_reason
       assert_equal "The title is longer than YouTube's 100 characters", video.last_error
     end
@@ -331,7 +338,7 @@ describe Youtube::UploadVideoJob do
       perform
 
       assert_requested start
-      assert video.reload.processing?
+      assert_equal :processing, state
     end
 
     it "does not upload a video too long for the channel" do
@@ -344,7 +351,7 @@ describe Youtube::UploadVideoJob do
 
       assert_requested channels
       assert_no_upload
-      assert video.reload.failed?
+      assert_equal :failed, state
       assert_equal "tooLong", video.failure_reason
     end
 
@@ -359,7 +366,7 @@ describe Youtube::UploadVideoJob do
       perform
 
       assert credential.reload.long_uploads?
-      assert video.reload.processing?
+      assert_equal :processing, state
     end
   end
 end
