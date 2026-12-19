@@ -23,6 +23,13 @@ class AppleKeysControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Apple credential uploaded", flash[:notice]
   end
 
+  test "filters the key out of the request's log line" do
+    post podcast_apple_keys_url(podcast), params: {apple_key: key_params}
+
+    logged = Rails.application.config.lograge.custom_payload_method.call(controller)
+    assert_equal({"podcast_id" => podcast.id.to_s, "apple_key" => "[FILTERED]"}, logged[:params])
+  end
+
   test "rejects writes from another account" do
     podcast.update!(prx_account_uri: "/api/v1/accounts/456")
 

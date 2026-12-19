@@ -137,7 +137,7 @@ module Feeder
     config.lograge.custom_payload do |controller|
       exclude = %w[controller action format id authenticity_token access_token id_token code state]
       {
-        params: controller.request.params.except(*exclude),
+        params: controller.request.filtered_parameters.except(*exclude),
         user_agent: controller.request.user_agent,
         user_id: controller.try(:api_admin_token?) ? "admin-token" : controller.prx_auth_token&.user_id&.to_i,
         user_ip: controller.request.ip,
