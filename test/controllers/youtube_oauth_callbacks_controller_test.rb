@@ -21,6 +21,30 @@ class YoutubeOauthCallbacksControllerTest < ActionDispatch::IntegrationTest
       .to_return(status: 200, body: {items: channels}.to_json, headers: {"Content-Type" => "application/json"})
   end
 
+  # everything logged while the block runs, at any level
+  def logged
+    io = StringIO.new
+    logger = ActiveSupport::Logger.new(io)
+    Rails.logger.broadcast_to(logger)
+    yield
+    io.string
+  ensure
+    Rails.logger.stop_broadcasting_to(logger)
+  end
+
+  test "keeps google's code, the state and the tokens out of the log" do
+    state = start_oauth
+    stub_google
+
+    log = logged { get youtube_oauth_callback_url(code: "the-code", state: state) }
+
+    assert_includes log, "YoutubeOauthCallbacksController"
+    assert_includes log, "youtube_credentials"
+    ["the-code", state, "access-1", "refresh-1"].each do |secret|
+      refute_includes log, secret
+    end
+  end
+
   test "connects the channel google authorized" do
     state = start_oauth
     stub_google

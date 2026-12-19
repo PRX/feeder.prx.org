@@ -135,7 +135,7 @@ module Feeder
 
     config.lograge.enabled = true
     config.lograge.custom_payload do |controller|
-      exclude = %w[controller action format id authenticity_token access_token id_token]
+      exclude = %w[controller action format id authenticity_token access_token id_token code state]
       {
         params: controller.request.params.except(*exclude),
         user_agent: controller.request.user_agent,
