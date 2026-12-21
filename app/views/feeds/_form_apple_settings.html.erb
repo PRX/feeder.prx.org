@@ -38,7 +38,7 @@
             A public feed's token is in its RSS whether or not it's connected, so it always shows. %>
         <% if feed.persisted? %>
           <% if feed.private? %>
-            <div class="<%= "d-none" unless settings.route == "own" %>" data-apple-settings-target="ownShowOnly">
+            <div class="<%= "d-none" unless settings.own_show? %>" data-apple-settings-target="ownShowOnly">
               <%= render "apple_settings_connection", podcast: podcast, feed: feed, settings: settings, apple: apple %>
               <%= render "apple_settings_verify_token", form: form %>
             </div>

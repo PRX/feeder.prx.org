@@ -123,7 +123,7 @@ describe Apple::FeedSettings do
       create(:delegated_delivery_config, feed: delivery_feed, show_feed_binding: binding)
       settings = Apple::FeedSettings.new(delivery_feed.reload)
       assert_equal binding.id.to_s, settings.delivery
-      assert_equal "mapped", settings.route
+      assert_equal Apple::FeedSettings::MAPPED, settings.delivery_route
       assert_equal binding, settings.mapped_binding
     end
 
@@ -132,7 +132,7 @@ describe Apple::FeedSettings do
 
       settings = Apple::FeedSettings.new(delivery_feed.reload)
       assert_equal Apple::FeedSettings::OWN, settings.delivery
-      assert_equal "own", settings.route
+      assert_equal Apple::FeedSettings::OWN, settings.delivery_route
     end
 
     it "reports only submitted values as changed" do
@@ -142,6 +142,24 @@ describe Apple::FeedSettings do
       assert settings.publish_enabled_changed?
       refute settings.delivery_changed?
     end
+
+    it "tracks delivery_route changes separately from switching mapped feeds" do
+      other_feed = create(:public_feed, podcast: podcast)
+      other_binding = create(:apple_show_feed_binding, feed: other_feed, apple_show_id: "show-2")
+      create(:delegated_delivery_config, feed: delivery_feed, show_feed_binding: binding)
+      delivery_feed.reload
+
+      switched_feed = Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id.to_s)
+      assert_equal Apple::FeedSettings::MAPPED, switched_feed.delivery_route
+      assert_equal Apple::FeedSettings::MAPPED, switched_feed.delivery_route_was
+      refute switched_feed.delivery_route_changed?
+      assert switched_feed.delivery_changed?
+
+      cleared = Apple::FeedSettings.new(delivery_feed, delivery: "")
+      assert_equal "", cleared.delivery_route
+      assert_equal Apple::FeedSettings::MAPPED, cleared.delivery_route_was
+      assert cleared.delivery_route_changed?
+    end
   end
 
   describe "#mapped_binding" do
@@ -149,7 +167,9 @@ describe Apple::FeedSettings do
       other_binding = create(:apple_show_feed_binding, apple_show_id: "other-show")
       delivery_feed = create(:private_feed, podcast: podcast)
 
-      assert_nil Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id).mapped_binding
+      settings = Apple::FeedSettings.new(delivery_feed, delivery: other_binding.id)
+      assert_nil settings.mapped_binding
+      assert_equal "", settings.delivery_route
     end
 
     it "ignores a private feed's binding" do

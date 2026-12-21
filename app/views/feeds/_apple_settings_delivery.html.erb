@@ -1,5 +1,7 @@
 <% mapped_binding = settings.mapped_binding %>
 <% options = apple_delivery_options(settings) %>
+<% mapped_options = apple_mapped_delivery_options(settings) %>
+<% mapped_route = mapped_binding.present? %>
 <% delivery_data = {apple_settings_target: "deliverySelect", action: "apple-settings#sync"} %>
 <% if settings.confirm_leaving_own_show? %>
   <% delivery_data.merge!(confirm_field_target: "field", confirm_with: t("feeds.form_apple_settings.confirm_leave_own_show")) %>
@@ -11,12 +13,25 @@
 <% end %>
 
 <div class="form-floating input-group mb-3">
-  <%= apple.select :delivery, options, {}, data: delivery_data %>
+  <%= apple.select :delivery_route, options, {},
+        name: apple.field_name(:delivery), id: apple.field_id(:delivery), data: delivery_data %>
   <%= apple.label :delivery %>
   <%= field_help_text t("feeds.form_apple_settings.help.delivery") %>
 </div>
 
-<p class="small mb-3 <%= "d-none" unless mapped_binding %>" data-apple-settings-target="mappedOnly">
+<%# Uses the same delivery field name so its binding id overrides "mapped" when enabled. %>
+<% if mapped_options.any? %>
+  <% mapped_id = apple.field_id(:delivery, :mapped) %>
+  <div class="form-floating input-group mb-3 <%= "d-none" unless mapped_route %>" data-apple-settings-target="mappedOnly">
+    <%= apple.select :mapped_delivery, mapped_options, {},
+          name: apple.field_name(:delivery), id: mapped_id, disabled: !mapped_route || apple.disabled?,
+          data: {apple_settings_target: "mappedSelect", action: "apple-settings#sync"} %>
+    <%= apple.label :mapped_delivery, t("feeds.form_apple_settings.mapped_delivery"), for: mapped_id %>
+    <%= field_help_text t("feeds.form_apple_settings.help.mapped_delivery") %>
+  </div>
+<% end %>
+
+<p class="small mb-3 <%= "d-none" unless mapped_route %>" data-apple-settings-target="mappedOnly">
   <%= link_to (mapped_binding ? podcast_feed_path(feed.podcast, mapped_binding.feed) : "#"),
         class: "btn btn-sm text-primary p-0 align-items-center",
         data: {apple_settings_target: "mappedLink", turbo_frame: "_top"} do %>
@@ -25,7 +40,7 @@
   <% end %>
 </p>
 
-<div class="<%= "d-none" unless settings.delivering? %> mb-3" data-apple-settings-target="deliverySettings">
+<div class="<%= "d-none" unless settings.delivery_route.present? %> mb-3" data-apple-settings-target="deliverySettings">
   <div class="form-check mb-2 lh-sm">
     <%= apple.check_box :publish_enabled %>
     <div class="d-flex align-items-center">
