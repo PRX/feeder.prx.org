@@ -30,6 +30,18 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     assert_select 'input[name="feed[megaphone_config_attributes][network_id]"]'
   end
 
+  test "keeps saved advertising tags selected when the megaphone api is down" do
+    megaphone_feed = create(:megaphone_feed, podcast: podcast)
+    megaphone_feed.config.update!(advertising_tags: ["City Chronicle ", "Total City"])
+    stub_request(:get, "https://cms.megaphone.fm/api/organizations/this-is-an-organization-id/tags").to_timeout
+
+    get podcast_feed_url(podcast, megaphone_feed)
+
+    assert_response :success
+    selected = css_select('select[name="feed[megaphone_config_attributes][advertising_tags][]"] option[selected]')
+    assert_equal ["City Chronicle ", "Total City"], selected.map { |option| option["value"] }
+  end
+
   test "loads the feed form without calling Apple and retains the connection until the frame loads" do
     connected_apple_feed
 
