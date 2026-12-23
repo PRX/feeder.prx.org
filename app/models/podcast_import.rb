@@ -67,6 +67,6 @@ class PodcastImport < ApplicationRecord
       end
     end
 
-    [itunes_cats.keys.map { |n| ITunesCategory.new(name: n, subcategories: itunes_cats[n]) }.first].compact
+    itunes_cats.map { |name, subcats| ITunesCategory.new(name: name, subcategories: subcats.uniq) }
   end
 end
