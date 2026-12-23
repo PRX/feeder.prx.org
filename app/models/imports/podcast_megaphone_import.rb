@@ -52,7 +52,6 @@ class PodcastMegaphoneImport < PodcastImport
   def update_feed!
     conf = megaphone_feed.config
     conf.advertising_tags = megaphone_podcast.advertising_tags
-    conf.slug = megaphone_podcast.slug if megaphone_podcast.slug.present?
     conf.save!
   end
 
@@ -82,8 +81,8 @@ class PodcastMegaphoneImport < PodcastImport
   def update_images
     default_feed = podcast.default_feed
 
-    if megaphone_podcast.background_image_file_url.present?
-      default_feed.itunes_image = megaphone_podcast.background_image_file_url
+    if megaphone_podcast.image_file.present? && !megaphone_podcast.image_file.ends_with?("/")
+      default_feed.itunes_image = megaphone_podcast.image_file
       default_feed.save!
     end
 
