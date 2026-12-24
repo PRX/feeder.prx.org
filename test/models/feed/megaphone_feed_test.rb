@@ -47,7 +47,7 @@ describe Feeds::MegaphoneFeed do
 
     publisher.verify
   end
-  
+
   describe "#advertising_tag_options" do
     let(:tags_url) { "https://cms.megaphone.fm/api/organizations/this-is-an-organization-id/tags" }
     # in practice, labels and values seem to match, but for testing, easier if they don't
