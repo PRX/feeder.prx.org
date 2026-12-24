@@ -3,6 +3,11 @@ module PodcastIntegrationsPage
 
   private
 
+  def load_integrations_page(new_apple_key: nil)
+    load_apple_credentials(new_apple_key: new_apple_key)
+    load_youtube_credentials
+  end
+
   def load_apple_credentials(new_apple_key: nil)
     @apple_keys = policy_scope(Apple::Key)
       .for_account(@podcast.account_id)
