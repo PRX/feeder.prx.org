@@ -52,7 +52,7 @@ class EpisodeMegaphoneImport < EpisodeImport
       episode.segment_count = 2
     end
 
-    if !episode.image.present? && entry[:image_file].present?
+    if !episode.image.present? && entry[:image_file].present? && !entry[:image_file].ends_with?("/")
       episode.image = entry[:image_file]
     end
 

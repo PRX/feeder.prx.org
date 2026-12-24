@@ -63,4 +63,41 @@ describe PodcastImport do
       end
     end
   end
+
+  describe "#parse_itunes_categories" do
+    def parse(categories)
+      import.parse_itunes_categories(categories).map { |c| [c.name, c.subcategories] }
+    end
+
+    it "imports all categories with their subcategories" do
+      assert_equal [["Arts", ["Design", "Food"]], ["Business", ["Careers"]], ["Technology", []]],
+        parse(["Arts", "Design", "Food", "Business", "Careers", "Technology"])
+    end
+
+    it "returns categories that can be assigned to a feed" do
+      feed = podcast.default_feed
+      feed.itunes_categories = import.parse_itunes_categories(["Arts", "Design", "Business"])
+      feed.save!
+
+      assert_equal ["Arts", "Business"], feed.reload.itunes_categories.map(&:name).sort
+    end
+
+    it "adds the parent category for a lone subcategory" do
+      assert_equal [["Arts", ["Design"]]], parse(["Design"])
+    end
+
+    it "removes duplicate categories and subcategories" do
+      assert_equal [["Arts", ["Design"]], ["Business", []]],
+        parse(["Arts", "Design", "Business", "Arts", "Design"])
+    end
+
+    it "strips whitespace and ignores blank or unknown categories" do
+      assert_equal [["Arts", ["Design"]]], parse([" Arts ", "", " ", "Not A Category", "Design\n"])
+    end
+
+    it "handles missing categories" do
+      assert_empty parse(nil)
+      assert_empty parse([])
+    end
+  end
 end

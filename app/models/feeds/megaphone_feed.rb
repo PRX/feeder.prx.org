@@ -95,7 +95,11 @@ class Feeds::MegaphoneFeed < Feed
   def advertising_tag_options
     return [] unless persisted? && config.valid?
     Megaphone::OrganizationTag.list_by_feed(self).map do |tag|
-      [tag.value, tag.label]
+      [tag.label, tag.value]
     end
+  rescue => e
+    logger.error("Error fetching advertising tags for feed #{id}", error: e)
+    # keep saved tags selectable, so saving the form doesn't clear them
+    (config&.advertising_tags || []).map { |tag| [tag, tag] }
   end
 end
