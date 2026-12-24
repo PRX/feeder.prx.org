@@ -150,10 +150,6 @@ module Youtube
       sync_log.nil?
     end
 
-    def measure_asset_processing_duration
-      Integrations::EpisodeDeliveryStatus.measure_asset_processing_duration(delivery_statuses)
-    end
-
     # Since when the video has had work left: the first status after it was
     # last delivered
     def undelivered_since

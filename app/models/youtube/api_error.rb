@@ -43,10 +43,6 @@ module Youtube
       status == 401
     end
 
-    def not_found?
-      status == 404
-    end
-
     # The project's quota is used up, until it resets
     def quota?
       reason == "quotaExceeded"

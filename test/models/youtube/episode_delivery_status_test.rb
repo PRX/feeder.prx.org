@@ -31,7 +31,6 @@ describe Youtube::EpisodeDeliveryStatus do
   describe ".update_status" do
     it "adds a row for each change, and the latest is current" do
       assert_nil Youtube::EpisodeDeliveryStatus.current(episode, channel_id: channel)
-      assert Youtube::EpisodeDeliveryStatus.current_or_default(episode, channel_id: channel).new_record?
 
       first = Youtube::EpisodeDeliveryStatus.update_status(episode, {source_url: "http://some/file.mp4"}, channel_id: channel)
       second = Youtube::EpisodeDeliveryStatus.update_status(episode, {uploaded: true}, channel_id: channel)

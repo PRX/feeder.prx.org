@@ -14,10 +14,6 @@ module Youtube
       where(episode_id: episode.id, youtube_channel_id: channel_id).order(created_at: :desc, id: :desc).first
     end
 
-    def self.current_or_default(episode, channel_id:)
-      current(episode, channel_id: channel_id) || default_status(episode, channel_id: channel_id)
-    end
-
     def self.default_status(episode, channel_id:)
       new(episode: episode, youtube_channel_id: channel_id)
     end

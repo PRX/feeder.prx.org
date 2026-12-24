@@ -59,11 +59,4 @@ describe Youtube::ChannelFeedBinding do
     refute binding.valid?
     assert_includes binding.errors.details[:feed], {error: :not_connectable}
   end
-
-  it "links to its playlist" do
-    binding = Youtube::ChannelFeedBinding.new(playlist_id: "PL123")
-
-    assert_equal "https://www.youtube.com/playlist?list=PL123", binding.playlist_url
-    assert_nil Youtube::ChannelFeedBinding.new.playlist_url
-  end
 end

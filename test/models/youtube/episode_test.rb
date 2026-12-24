@@ -172,7 +172,6 @@ describe Youtube::Episode do
       assert episode.processing?
       assert_equal 2, current_status.asset_processing_attempts
       assert_equal 3, episode.delivery_statuses.count
-      assert episode.measure_asset_processing_duration.present?
     end
 
     it "keeps its place when it is only looked at again" do

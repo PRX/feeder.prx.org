@@ -15,10 +15,6 @@ module Youtube
 
     before_validation :set_channel_id
 
-    def playlist_url
-      "https://www.youtube.com/playlist?list=#{playlist_id}" if playlist_id.present?
-    end
-
     private
 
     # The channel stays on the binding, and on the videos published through it
