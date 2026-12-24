@@ -151,7 +151,7 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     get edit_episode_url(video_episode)
 
     assert_response :success
-    assert_select "turbo-frame#youtube-statuses .prx-badge-pending", text: "Pending"
+    assert_select "turbo-frame#youtube-statuses .prx-badge-new", text: "New"
     assert_select "turbo-frame#youtube-statuses a[data-controller=polling][href=?]", episode_youtube_status_path(video_episode)
     assert_not_requested :any, /googleapis/
   end

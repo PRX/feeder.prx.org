@@ -31,11 +31,25 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     get episode_youtube_status_path(episode)
 
     assert_response :success
-    assert_select "turbo-frame#youtube-statuses .prx-badge-published", text: "Published"
+    assert_select "turbo-frame#youtube-statuses .prx-badge-complete", text: "Complete"
     assert_select "turbo-frame#youtube-statuses a[href=?]", "https://www.youtube.com/watch?v=vid1", text: "View on YouTube"
-    assert_select ".youtube-status-#{feed.id}", text: /Privacy:\s+Unlisted/
     assert_select "a[data-controller=polling]", count: 0
     assert_not_requested :any, /googleapis/
+  end
+
+  test "has the statuses of any integration, from the delivery status" do
+    get episode_youtube_status_path(episode)
+    assert_select ".prx-badge-new", text: "New"
+
+    video = create_video(status: "uploading")
+    get episode_youtube_status_path(episode)
+    assert_select ".prx-badge-incomplete", text: "Incomplete"
+
+    video.destroy!
+    create_video(video_id: "vid1", status: "processing")
+    get episode_youtube_status_path(episode)
+    assert_select ".prx-badge-processing", text: "Processing"
+    assert_select ".youtube-status-#{feed.id}", text: "View on YouTube"
   end
 
   test "keeps asking while a video is uploading" do
@@ -43,8 +57,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-uploading", text: "Uploading"
-    assert_select ".progress .progress-bar[aria-valuenow='25']", text: "25%"
+    assert_select ".prx-badge-incomplete", text: "Incomplete"
     assert_select "turbo-frame#youtube-statuses a[data-controller=polling][href=?]", episode_youtube_status_path(episode)
   end
 
@@ -53,35 +66,29 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-too_long", text: "Too Long"
+    assert_select ".prx-badge-incomplete", text: "Incomplete"
     assert_select ".text-danger", text: /15 minutes/
 
     video.update!(video_id: "vid1", failure_reason: nil, last_error: nil)
+    video.youtube_episode.update_delivery_status(uploaded: true)
     video.youtube_episode.record_remote("id" => "vid1", "status" => {"uploadStatus" => "rejected", "rejectionReason" => "copyright"})
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-rejected", text: "Rejected"
+    assert_select ".prx-badge-error", text: "Error"
     assert_select ".text-danger", text: "YouTube rejected the video (copyright)."
   end
 
-  test "lists ad breaks and sections marked for removal" do
-    episode.uncut.update_column(:segmentation, [[1.5, 60], [60, 300], [320, nil]])
-    create_video(video_id: "vid1", status: "published", privacy_status: "public")
+  test "is disconnected when the channel needs reconnecting" do
+    create_video(video_id: "vid1", status: "published", source_url: "http://some/older-file.mp4")
+    credential.mark_revoked!
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".youtube-status-#{feed.id}", text: /Ad breaks to place in YouTube Studio:\s+00:01:00 and 00:05:00/
-    assert_select ".youtube-status-#{feed.id}", text: /still in this video:\s+0:00 - 00:00:01 and 00:05:00 - 00:05:20/
-  end
-
-  test "explains statuses that need it" do
-    episode.update_column(:published_at, 2.weeks.ago)
-
-    get episode_youtube_status_path(episode)
-
-    assert_select ".prx-badge-not_publishable", text: "Not Included"
-    assert_select ".youtube-status-#{feed.id}", text: /before YouTube publishing was turned on/
+    assert_select ".prx-badge-disconnected", text: "Disconnected"
+    assert_select "a[href=?]", "https://www.youtube.com/watch?v=vid1", text: "View on YouTube"
+    assert_select "a[data-method=put]", count: 0
+    assert_select "a[data-controller=polling]", count: 0
   end
 
   test "offers to replace an outdated video" do
@@ -89,7 +96,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-outdated", text: "Outdated"
+    assert_select ".prx-badge-complete", text: "Complete"
     assert_select "a[data-method=put][data-confirm][href=?]", episode_youtube_status_path(episode, feed_id: feed.id), text: "Replace on YouTube"
     assert_select ".status-text", text: /By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service/
   end
@@ -119,8 +126,8 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-pending", text: "Pending"
-    assert_select "a[href=?]", "https://www.youtube.com/watch?v=vid1", text: "video it replaces"
+    assert_select ".prx-badge-incomplete", text: "Incomplete"
+    assert_select "a[data-controller=polling]"
     assert_not_requested :any, /googleapis/
   end
 

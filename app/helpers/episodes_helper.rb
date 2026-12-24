@@ -67,10 +67,16 @@ module EpisodesHelper
   end
 
   # The episode's video on each of its feeds' YouTube channels
-  def episode_youtube_statuses(episode)
-    return [] unless youtube_ui_enabled?(episode&.podcast_id)
+  def episode_youtube_episodes(episode)
+    youtube_ui_enabled?(episode&.podcast_id) ? episode.youtube_episodes : []
+  end
 
-    Youtube::EpisodeStatus.for_episode(episode)
+  # As for any integration, from the episode's delivery status. A channel
+  # that needs reconnecting has nothing delivered to it.
+  def episode_youtube_status(youtube_episode)
+    return "disconnected" unless youtube_episode.connected?
+
+    feed_integration_status(youtube_episode.feeder_episode, :youtube, youtube_episode.feed)
   end
 
   # Whether the episode has details of its own to give YouTube
@@ -95,12 +101,6 @@ module EpisodesHelper
   # Those details, there to fill in when the episode has none yet
   def episode_youtube_config(episode)
     episode.youtube_config || episode.build_youtube_config
-  end
-
-  # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file
-  def episode_youtube_section(section)
-    start, stop = section
-    "#{start.to_f.to_time_summary} - #{stop ? stop.to_f.to_time_summary : t("episodes.youtube_statuses.to_the_end")}"
   end
 
   def episode_integration_label(name, feed)

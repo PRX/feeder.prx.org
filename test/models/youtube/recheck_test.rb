@@ -53,11 +53,11 @@ describe Youtube::Recheck do
     Youtube::Recheck.run!
 
     assert_requested list, times: 1
-    assert_in_delta Time.current, facade(stale).checked_at, 5.seconds
+    assert_in_delta Time.current, facade(stale).sync_log.updated_at, 5.seconds
     assert_equal "On YouTube", title(stale)
     assert_equal "unlisted", facade(stale).privacy_status
     assert facade(stale).published?
-    assert_in_delta 1.day.ago, facade(fresh).checked_at, 5.seconds
+    assert_in_delta 1.day.ago, facade(fresh).sync_log.updated_at, 5.seconds
     assert_equal "Kept", title(fresh)
   end
 

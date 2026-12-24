@@ -1,5 +1,5 @@
 <% config = episode_youtube_config(episode) %>
-<% refused = config.errors.include?(:description) || episode_youtube_statuses(episode).any?(&:description_fixable?) %>
+<% refused = config.errors.include?(:description) || episode_youtube_episodes(episode).any?(&:description_refused?) %>
 <% expanded = config.description.present? || refused %>
 
 <div class="col-12 mb-4" id="plain-text-description">

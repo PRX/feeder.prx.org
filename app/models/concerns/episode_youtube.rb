@@ -28,6 +28,16 @@ module EpisodeYoutube
     feeds.select { |feed| feed.youtube_config.present? && feed.youtube_channel_feed_binding.present? }
   end
 
+  # The episode's video on each of its feeds' channels that has one, or is
+  # due one
+  def youtube_episodes
+    channels = feeds.to_a | youtube_videos.current.filter_map(&:feed)
+
+    channels.select { |feed| feed.youtube_config && feed.youtube_channel_feed_binding }
+      .map { |feed| Youtube::Episode.new(feeder_episode: self, feed: feed) }
+      .select { |video| video.video || (video.config.publish_enabled? && video_media? && feeds.include?(video.feed)) }
+  end
+
   # The episode's video on a channel, not counting any it replaced
   def youtube_video(channel_id)
     youtube_videos.current.find_by(channel_id: channel_id)

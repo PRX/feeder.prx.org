@@ -90,38 +90,6 @@ module Youtube
       current if current && current.url == youtube_episode.delivery_status&.source_url
     end
 
-    # How much of the file has been sent, as a percentage
-    def progress
-      size = youtube_episode.delivery_status&.source_size.to_i
-      return 0 unless size.positive?
-
-      (bytes_uploaded.to_f / size * 100).floor.clamp(0, 100)
-    end
-
-    # The kept ranges of the file on YouTube. Breaks can change without a
-    # new upload, so the episode's own are used while its file is the same.
-    def segmentation
-      segments = source ? source.segmentation : source_segmentation
-      Array(segments).select { |segment| segment.is_a?(Array) }
-    end
-
-    # Where the breaks fall, in seconds into the file
-    def ad_breaks
-      segmentation[0...-1].map(&:last).compact
-    end
-
-    # Sections marked for removal, which are still in the file. The last
-    # has no end when it runs to the end of the file.
-    def removed_sections
-      segments = segmentation
-      return [] if segments.empty?
-
-      removed = segments.each_cons(2).reject { |before, after| before.last == after.first }.map { |before, after| [before.last, after.first] }
-      removed.unshift([0, segments.first.first]) if segments.first.first.to_f.positive?
-      removed.push([segments.last.last, nil]) if segments.last.last.present?
-      removed
-    end
-
     # One job uploads a video at a time. A second delivery of the job, or a
     # second job for the video, finds it owned. A dead job's video can be
     # taken once its heartbeat is stale.

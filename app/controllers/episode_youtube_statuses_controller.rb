@@ -5,7 +5,7 @@ class EpisodeYoutubeStatusesController < ApplicationController
   def show
     authorize @episode, :show?
 
-    @statuses = helpers.episode_youtube_statuses(@episode)
+    @youtube_episodes = helpers.episode_youtube_episodes(@episode)
 
     render layout: false
   end
@@ -14,9 +14,9 @@ class EpisodeYoutubeStatusesController < ApplicationController
   def update
     authorize @episode, :update?
 
-    status = helpers.episode_youtube_statuses(@episode).find { |found| found.feed.id == params[:feed_id].to_i }
+    youtube_episode = helpers.episode_youtube_episodes(@episode).find { |found| found.feed.id == params[:feed_id].to_i }
 
-    if status&.replaceable? && Youtube::Publisher.new(status.feed).replace!(status.youtube_episode)
+    if youtube_episode&.replaceable? && Youtube::Publisher.new(youtube_episode.feed).replace!(youtube_episode)
       # the pipeline follows the new upload through
       @episode.podcast.publish!
       redirect_to edit_episode_path(@episode), notice: t(".notice"), status: :see_other

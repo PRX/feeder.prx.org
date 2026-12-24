@@ -42,6 +42,11 @@ module Youtube
       feed.youtube_config
     end
 
+    # The channel's grant still works
+    def connected?
+      !!binding.credential&.active?
+    end
+
     # The episode's upload to the channel, not counting any it replaced
     def video
       load(:video) { feeder_episode.youtube_video(channel_id) }&.tap { |video| video.youtube_episode = self }
@@ -96,13 +101,6 @@ module Youtube
     # Why feeder stopped the upload, or YouTube's own reason for failing it
     def failure_reason
       video&.failure_reason.presence || remote.dig("status", "failureReason")
-    end
-
-    def checked_at
-      return unless video
-
-      log = sync_log
-      (log && log.external_id == video.video_id) ? log.updated_at : video.updated_at
     end
 
     def url
@@ -228,6 +226,36 @@ module Youtube
       when "tooLong" then !!binding.credential&.long_uploads?
       else false
       end
+    end
+
+    # Why a change to the episode's details wasn't sent to YouTube
+    def details_problem
+      return unless url && !outdated?
+
+      metadata.problem_message if metadata.digest != video.metadata_digest && metadata.problems.any?
+    end
+
+    # Whether a plain text description written for the episode would get
+    # its details through
+    def description_refused?
+      (details_problem.present? || video&.failure_reason == "invalidMetadata") && metadata.description_problem?
+    end
+
+    # Why YouTube would not take the episode's thumbnail, until it changes
+    def thumbnail_error
+      video.thumbnail_error.presence if video && video.thumbnail_digest == thumbnail_digest
+    end
+
+    # A new upload can be asked for: of a new file, or of one that failed
+    def replaceable?
+      (failed? || missing? || (outdated? && !rejected?)) && source.present? && feed.publish_youtube? && feeder_episode.feeds.include?(feed)
+    end
+
+    # On its way to YouTube, so worth asking about again soon
+    def in_progress?
+      return false unless connected?
+
+      video ? (pending? || uploading? || processing?) : candidate?
     end
 
     # A new file is uploaded when the feed says to, or when the old one

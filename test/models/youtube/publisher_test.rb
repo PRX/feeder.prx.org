@@ -235,7 +235,7 @@ describe Youtube::Publisher do
       assert_equal :published, status(video)
       assert_equal "processed", facade(video).upload_status
       assert_in_delta Time.current, video.published_at, 5.seconds
-      assert_in_delta Time.current, facade(video).checked_at, 5.seconds
+      assert_in_delta Time.current, facade(video).sync_log.updated_at, 5.seconds
       assert_equal "Old Title", facade(video).remote.dig("snippet", "title")
       assert facade(video).delivery_status.delivered?
     end

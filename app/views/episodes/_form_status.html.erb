@@ -54,8 +54,8 @@
       <%= render "apple_hls_statuses", episode: episode, feeds: hls_feeds, poll: true %>
     <% end %>
 
-    <% if episode.persisted? && (youtube_statuses = episode_youtube_statuses(episode)).any? %>
-      <%= render "youtube_statuses", episode: episode, statuses: youtube_statuses %>
+    <% if episode.persisted? && (youtube_episodes = episode_youtube_episodes(episode)).any? %>
+      <%= render "youtube_statuses", episode: episode, youtube_episodes: youtube_episodes %>
     <% end %>
   </div>
 

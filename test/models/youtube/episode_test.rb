@@ -160,7 +160,7 @@ describe Youtube::Episode do
       assert current_status.uploaded?
       assert_equal "On YouTube", sync_log.api_response.dig("snippet", "title")
       assert_equal "private", episode.privacy_status
-      assert_in_delta Time.current, episode.checked_at, 5.seconds
+      assert_in_delta Time.current, episode.sync_log.updated_at, 5.seconds
     end
 
     it "counts each look while youtube is still processing" do
@@ -602,6 +602,142 @@ describe Youtube::Episode do
       create_video(video_id: "new")
 
       assert_equal [:retire, :retry], episode.work
+    end
+  end
+
+  describe "what went wrong" do
+    it "says why a change was not sent to youtube" do
+      create_video
+      assert_nil episode.details_problem
+
+      feeder_episode.update_column(:title, "a" * 101)
+
+      assert_equal "The title is longer than YouTube's 100 characters", episode.reload.details_problem
+      refute episode.description_refused?
+
+      feeder_episode.update_column(:title, "Short enough")
+
+      assert_nil episode.reload.details_problem
+    end
+
+    it "can be fixed by a plain text description when the episode's own was not sent" do
+      create_video
+      feeder_episode.update_column(:description, "<p>1 &lt; 2</p>")
+
+      assert_match(/has a < or >/, episode.reload.details_problem)
+      assert episode.description_refused?
+
+      feeder_episode.create_youtube_config!(description: "1 is less than 2")
+
+      assert_nil episode.reload.details_problem
+      refute episode.description_refused?
+    end
+
+    it "can be fixed by a plain text description when the episode's own stopped the upload" do
+      video = create_video(video_id: nil, status: :failed, failure_reason: "invalidMetadata")
+      refute episode.description_refused?
+
+      feeder_episode.update_column(:description, "<p>1 &lt; 2</p>")
+      assert episode.reload.description_refused?
+
+      video.update!(failure_reason: "sourceMissing")
+      refute episode.reload.description_refused?
+    end
+
+    it "says why a thumbnail was not set, until it is changed" do
+      thumbnail = create(:episode_preview_image, episode: feeder_episode)
+      video = create_video
+      assert_nil episode.thumbnail_error
+
+      video.update!(thumbnail_digest: thumbnail.digest, thumbnail_error: "YouTube could not use this image as a thumbnail.")
+      assert_equal "YouTube could not use this image as a thumbnail.", episode.reload.thumbnail_error
+
+      create(:episode_preview_image, episode: feeder_episode, original_url: "test/fixtures/other.png")
+      feeder_episode.reload
+      assert_nil episode.reload.thumbnail_error
+    end
+  end
+
+  describe "#replaceable?" do
+    it "is when the video is outdated, missing or failed" do
+      video = create_video
+      refute episode.replaceable?
+
+      episode.update_delivery_status(source_url: "http://some/older-file.mp4")
+      assert episode.reload.replaceable?
+
+      episode.update_delivery_status(source_url: feeder_episode.uncut.url)
+      refute episode.reload.replaceable?
+      episode.record_remote(nil)
+      assert episode.reload.replaceable?
+
+      video.update!(video_id: nil, failure_reason: "sourceMissing")
+      assert episode.reload.failed?
+      assert episode.replaceable?
+    end
+
+    it "is not for a video youtube rejected" do
+      create_video(status: :rejected, source_url: "http://some/older-file.mp4")
+
+      assert episode.outdated?
+      refute episode.replaceable?
+    end
+
+    it "is not without a file, a connection or a place in the feed" do
+      create_video(source_url: "http://some/older-file.mp4")
+      assert episode.replaceable?
+
+      feeder_episode.uncut.update_column(:status, "processing")
+      feeder_episode.reload
+      refute episode.reload.replaceable?
+      feeder_episode.uncut.update_column(:status, "complete")
+      feeder_episode.reload
+
+      config.update!(publish_enabled: false)
+      feed.reload
+      refute episode.reload.replaceable?
+      config.update!(publish_enabled: true)
+      feed.reload
+      assert episode.reload.replaceable?
+
+      credential.mark_revoked!
+      feed.reload
+      refute episode.reload.connected?
+      refute episode.replaceable?
+    end
+  end
+
+  describe "#in_progress?" do
+    it "is while a video is on its way to youtube" do
+      assert episode.in_progress?
+
+      video = create_video(video_id: nil, status: :uploading)
+      assert episode.reload.in_progress?
+
+      video.destroy!
+      create_video(status: :processing)
+      assert episode.reload.in_progress?
+    end
+
+    it "is not once youtube has processed it, or it has stopped" do
+      video = create_video
+      refute episode.in_progress?
+
+      video.update!(video_id: nil, failure_reason: "tooLong")
+      refute episode.reload.in_progress?
+    end
+
+    it "is not for an episode that is due nothing, or on a channel that needs reconnecting" do
+      feeder_episode.update_column(:published_at, 2.weeks.ago)
+      refute episode.in_progress?
+
+      feeder_episode.update_column(:published_at, 1.day.ago)
+      feeder_episode.reload
+      assert episode.reload.in_progress?
+
+      credential.mark_revoked!
+      feed.reload
+      refute episode.reload.in_progress?
     end
   end
 

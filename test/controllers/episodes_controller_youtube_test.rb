@@ -150,7 +150,7 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     assert_nil episode.youtube_config.description
   end
 
-  test "points to the plain text description when youtube would refuse the episode's own" do
+  test "opens the plain text description when youtube would refuse the episode's own" do
     config.update_column(:publish_after, 1.week.ago)
     episode.update_column(:description, "<p>1 &lt; 2</p>")
     create(:youtube_video, episode: episode, feed: feed, credential: credential, failure_reason: "invalidMetadata", last_error: "The description has a < or >")
@@ -158,7 +158,6 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     get edit_episode_url(episode)
 
     assert_select "turbo-frame#youtube-statuses .text-danger", text: "The description has a < or >"
-    assert_select "turbo-frame#youtube-statuses a[href='#{edit_episode_path(episode, anchor: "plain-text-description")}']", text: "Write a plain text description"
     assert_select "#plain-text-description #plain-text-description-card.collapse.show"
   end
 
@@ -170,7 +169,6 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     get edit_episode_url(episode)
 
     assert_select "turbo-frame#youtube-statuses .text-danger", text: "The title is too long"
-    assert_select "turbo-frame#youtube-statuses a[href*='plain-text-description']", count: 0
     assert_select "#plain-text-description-card.collapse:not(.show)"
   end
 

@@ -224,50 +224,6 @@ describe Youtube::Video do
     end
   end
 
-  it "reports how much has been uploaded" do
-    video.youtube_episode.update_delivery_status(source_size: 3000)
-    video.update!(bytes_uploaded: 1000)
-    assert_equal 33, video.progress
-
-    video.update!(bytes_uploaded: 3000)
-    assert_equal 100, video.progress
-
-    video.youtube_episode.update_delivery_status(source_size: nil)
-    assert_equal 0, video.progress
-  end
-
-  describe "breaks and removed sections" do
-    it "uses the episode's breaks while the file is the same" do
-      episode.uncut.update!(segmentation: [[nil, 10.5], [10.5, 200], [200, nil]])
-
-      assert_equal [10.5, 200], video.reload.ad_breaks
-      assert_empty video.removed_sections
-    end
-
-    it "finds sections removed from the start, the middle and the end" do
-      episode.uncut.update!(segmentation: [[1.23, 100], [130, 200], [200, 250.5]])
-
-      assert_equal [100, 200], video.reload.ad_breaks
-      assert_equal [[0, 1.23], [100, 130], [250.5, nil]], video.removed_sections
-    end
-
-    it "uses what it was uploaded with once the episode's file changes" do
-      replace_file(video)
-      video.update!(source_segmentation: [[nil, 30], [30, nil]])
-
-      assert_equal [30], video.ad_breaks
-      assert_empty video.removed_sections
-    end
-
-    it "has none for a file without segments" do
-      replace_file(video)
-      video.update!(source_segmentation: nil)
-
-      assert_empty video.ad_breaks
-      assert_empty video.removed_sections
-    end
-  end
-
   it "knows when a live job owns it" do
     refute video.owned?
 
