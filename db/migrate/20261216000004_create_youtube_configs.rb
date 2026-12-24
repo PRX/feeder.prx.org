@@ -8,10 +8,7 @@ class CreateYoutubeConfigs < ActiveRecord::Migration[8.1]
       t.string :on_unpublish
       t.string :on_media_change, null: false, default: "flag"
       t.string :category_id
-      t.boolean :made_for_kids, null: false, default: false
       t.boolean :notify_subscribers, null: false, default: true
-      t.boolean :contains_synthetic_media, null: false, default: false
-      t.boolean :paid_product_placement, null: false, default: false
       t.timestamps
     end
   end
