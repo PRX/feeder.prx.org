@@ -17,6 +17,11 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     create(:youtube_video, episode: episode, feed: feed, credential: credential, **attrs)
   end
 
+  # the help icon beside the status, which says what it means
+  def assert_help(text)
+    assert_select "turbo-frame#youtube-statuses a.prx-btn-help[data-bs-content=?]", text, count: 1
+  end
+
   test "authorizes the episode" do
     podcast.update_column(:prx_account_uri, "/api/v1/accounts/456")
 
@@ -33,6 +38,7 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#youtube-statuses .prx-badge-complete", text: "Complete"
     assert_select "turbo-frame#youtube-statuses a[href=?]", "https://www.youtube.com/watch?v=vid1", text: "View on YouTube"
+    assert_select "turbo-frame#youtube-statuses .prx-btn-help", count: 0
     assert_select "a[data-controller=polling]", count: 0
     assert_not_requested :any, /googleapis/
   end
@@ -96,9 +102,56 @@ class EpisodeYoutubeStatusesControllerTest < ActionDispatch::IntegrationTest
 
     get episode_youtube_status_path(episode)
 
-    assert_select ".prx-badge-complete", text: "Complete"
+    assert_select ".prx-badge-outdated", text: "Outdated"
+    assert_help "The episode's video file has changed since this video was uploaded."
     assert_select "a[data-method=put][data-confirm][href=?]", episode_youtube_status_path(episode, feed_id: feed.id), text: "Replace on YouTube"
     assert_select ".status-text", text: /By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service/
+  end
+
+  test "says an episode from before the feed began publishing is not included" do
+    episode.update!(published_at: 1.month.ago)
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-not_publishable", text: "Not Included for Publishing"
+    assert_help "Released before YouTube publishing was turned on for this feed, so it is not published to YouTube."
+    assert_select "a[data-controller=polling]", count: 0
+  end
+
+  test "says a video is no longer on youtube" do
+    create_video(video_id: "vid1", status: "missing")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-missing", text: "Missing"
+    assert_help "This video is no longer on YouTube."
+    assert_select "a[data-method=put]", text: "Upload Again"
+  end
+
+  test "says a video is private, and why" do
+    video = create_video(video_id: "vid1", status: "archived")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-archived", text: "Archived"
+    assert_help "Private on YouTube, because the episode is not in this feed."
+
+    video.destroy!
+    create_video(video_id: "vid1", status: "published", privacy_status: "private")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-archived", text: "Archived"
+    assert_help "This video was made private on YouTube."
+  end
+
+  test "keeps an error ahead of an outdated video" do
+    create_video(video_id: "vid1", status: "rejected", rejection_reason: "copyright", source_url: "http://some/older-file.mp4")
+
+    get episode_youtube_status_path(episode)
+
+    assert_select ".prx-badge-error", text: "Error"
+    assert_select ".prx-btn-help", count: 0
   end
 
   test "offers to upload a failed video again" do

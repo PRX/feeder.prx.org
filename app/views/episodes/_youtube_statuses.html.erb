@@ -2,10 +2,12 @@
   <% youtube_episodes.each do |youtube_episode| %>
     <% feed = youtube_episode.feed %>
     <% video = youtube_episode.video %>
+    <% status = episode_youtube_status(youtube_episode) %>
     <%= render "episodes/integration_status",
           label: episode_integration_label(t("episodes.form_status.youtube_status"), feed),
           feed: feed,
-          status: episode_youtube_status(youtube_episode),
+          status: status,
+          hint: episode_youtube_status_hint(youtube_episode, status),
           status_type: "media_statuses",
           updated_at: episode_integration_updated_at(episode, :youtube, feed) %>
 

@@ -71,12 +71,29 @@ module EpisodesHelper
     youtube_ui_enabled?(episode&.podcast_id) ? episode.youtube_episodes : []
   end
 
-  # As for any integration, from the episode's delivery status. A channel
-  # that needs reconnecting has nothing delivered to it.
+  # As for any integration, from the episode's delivery status, except
+  # where that would mislead and YouTube has a status of its own
   def episode_youtube_status(youtube_episode)
-    return "disconnected" unless youtube_episode.connected?
+    if !youtube_episode.connected?
+      "disconnected"
+    elsif youtube_episode.not_publishable?
+      "not_publishable"
+    elsif youtube_episode.missing?
+      "missing"
+    elsif youtube_episode.archived? || youtube_episode.private_on_youtube?
+      "archived"
+    elsif youtube_episode.outdated? && !youtube_episode.error_state?
+      "outdated"
+    else
+      feed_integration_status(youtube_episode.feeder_episode, :youtube, youtube_episode.feed)
+    end
+  end
 
-    feed_integration_status(youtube_episode.feeder_episode, :youtube, youtube_episode.feed)
+  # What a status of YouTube's own means, for the help beside it
+  def episode_youtube_status_hint(youtube_episode, status)
+    hint = (status == "archived" && youtube_episode.private_on_youtube?) ? "private_on_youtube" : status
+    key = "episodes.youtube_statuses.hints.#{hint}"
+    t(key) if I18n.exists?(key)
   end
 
   # Whether the episode has details of its own to give YouTube

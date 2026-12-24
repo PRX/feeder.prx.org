@@ -466,6 +466,7 @@ en:
           processing: Processing
           staged: Staged
         media_statuses:
+          archived: Archived
           complete: Complete
           draft: Draft
           disconnected: Disconnected
@@ -473,9 +474,11 @@ en:
           incomplete: Incomplete
           incomplete_published: Incomplete
           invalid: Invalid
+          missing: Missing
           new: New
           not_found: Unknown
           not_publishable: Not Included for Publishing
+          outdated: Outdated
           processing: Processing
           uploaded: Uploaded
           progress_bar:
@@ -834,6 +837,12 @@ en:
       thumbnail_error: "Thumbnail not set: %{error}"
       failed_reason: YouTube could not process the video (%{reason}).
       rejected_reason: YouTube rejected the video (%{reason}).
+      hints:
+        archived: Private on YouTube, because the episode is not in this feed.
+        missing: This video is no longer on YouTube.
+        not_publishable: Released before YouTube publishing was turned on for this feed, so it is not published to YouTube.
+        outdated: The episode's video file has changed since this video was uploaded.
+        private_on_youtube: This video was made private on YouTube.
     form_tags:
       title: Categories
       help:

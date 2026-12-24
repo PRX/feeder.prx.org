@@ -343,8 +343,20 @@ describe Youtube::Episode do
     end
 
     it "is not due a video from before the feed began publishing" do
+      refute episode.not_publishable?
+
       feeder_episode.update!(published_at: 1.month.ago)
       refute episode.candidate?
+      assert episode.not_publishable?
+    end
+
+    it "may yet be due a video as a draft, and is past that with one" do
+      feeder_episode.update!(published_at: nil)
+      refute episode.not_publishable?
+
+      feeder_episode.update!(published_at: 1.month.ago)
+      create_video
+      refute episode.reload.not_publishable?
     end
 
     it "is not due a video as a draft, without a file, or outside the feed" do
@@ -602,6 +614,31 @@ describe Youtube::Episode do
       create_video(video_id: "new")
 
       assert_equal [:retire, :retry], episode.work
+    end
+  end
+
+  describe "#private_on_youtube?" do
+    it "is a published video that someone made private on youtube" do
+      create_video(privacy_status: "private")
+      assert episode.private_on_youtube?
+    end
+
+    it "is not one that is public, or meant to be private" do
+      create_video(privacy_status: "public")
+      refute episode.private_on_youtube?
+
+      episode.record_remote(resource("uploadStatus" => "processed", "privacyStatus" => "private"))
+      config.update!(privacy_status: "private")
+      refute Youtube::Episode.new(feeder_episode: feeder_episode, feed: feed.reload).private_on_youtube?
+    end
+
+    it "is not one feeder made private, or has yet to publish" do
+      create_video(status: :archived)
+      refute episode.private_on_youtube?
+
+      episode.video.destroy!
+      create_video(status: :ready)
+      refute episode.reload.private_on_youtube?
     end
   end
 

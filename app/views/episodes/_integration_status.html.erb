@@ -11,6 +11,9 @@
     <span class="badge rounded-pill prx-badge-<%= status %>">
       <%= t("helpers.label.episode.#{status_type}.#{status}") %>
     </span>
+    <% if local_assigns[:hint].present? %>
+      <span class="d-inline-flex align-middle"><%= help_text hint %></span>
+    <% end %>
     <% if local_assigns[:updated_at] %>
       <br>
       <strong><%= t("episodes.form_status.last_updated") %></strong>

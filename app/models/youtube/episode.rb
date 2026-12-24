@@ -193,6 +193,18 @@ module Youtube
       end
     end
 
+    # Released before the feed began publishing to YouTube, so never due a
+    # video
+    def not_publishable?
+      released = feeder_episode.published_at
+      video.nil? && released.present? && (config.publish_after.nil? || released <= config.publish_after)
+    end
+
+    # Made private on YouTube itself, which feeder leaves alone
+    def private_on_youtube?
+      published? && privacy_status == "private" && config.privacy_status != "private"
+    end
+
     def metadata
       @metadata ||= Youtube::Metadata.new(feeder_episode, feed)
     end
