@@ -5,6 +5,7 @@ class Feed < ApplicationRecord
   include FeedAdZone
   include FeedITunesCategory
   include FeedApple
+  include FeedYoutube
 
   DEFAULT_FILE_NAME = "feed-rss.xml".freeze
 
@@ -77,8 +78,9 @@ class Feed < ApplicationRecord
     #   a la "where's my episode?" publish tracking
   end
 
+  # YouTube takes its files from storage, so it needs no drafts in the feed
   def serve_drafts
-    private? && integration_types.any? { |integration| publish_integration?(integration) }
+    private? && (integration_types - [:youtube]).any? { |integration| publish_integration?(integration) }
   end
 
   def sync_log(integration)
@@ -144,7 +146,7 @@ class Feed < ApplicationRecord
 
   # The episodes rendered into this feed's RSS.
   def rss_episodes
-    feed_episodes.includes(:contents, :persons, :ready_image, :transcript, :uncut, podcast: :delegated_delivery_configs, media_versions: :media_resources).feed_ready
+    feed_episodes.includes(:contents, :persons, :ready_image, :ready_preview_image, :transcript, :uncut, podcast: :delegated_delivery_configs, media_versions: :media_resources).feed_ready
   end
 
   def feed_episode_ids

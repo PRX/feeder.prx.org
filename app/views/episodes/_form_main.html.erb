@@ -1,3 +1,6 @@
+<%# a video episode with a YouTube feed has its details for YouTube here too %>
+<% youtube = episode_youtube_settings?(episode) %>
+
 <div class="col-12 mb-4 border-0">
     <div class="form-floating input-group">
       <%= form.text_field :title %>
@@ -36,6 +39,10 @@
   </div>
 </div>
 
+<% if youtube %>
+  <%= render "form_youtube_description", episode: episode, form: form %>
+<% end %>
+
 <div class="col-12 mb-4">
   <div class="form-floating input-group">
     <%= form.text_field :production_notes %>
@@ -44,15 +51,9 @@
   </div>
 </div>
 
-<div class="col-6 mb-4">
-  <div class="form-floating input-group">
-    <%= form.select :explicit_option, episode_explicit_options %>
-    <%= form.label :explicit_option %>
-    <%= field_help_text t(".help.explicit", podcast_value: t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")) %>
-  </div>
-</div>
+<%= render "form_declarations", episode: episode, form: form %>
 
-<div class="col-6 mb-4">
+<div class="col-12 mb-4">
   <div class="form-floating input-group">
     <%= form.select :itunes_type, episode_itunes_type_options %>
     <%= form.label :itunes_type, required: true %>

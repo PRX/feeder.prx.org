@@ -125,6 +125,10 @@ xml.rss "xmlns:atom" => "http://www.w3.org/2005/Atom",
 
     xml.podcast :locked, @feed.import_locked ? "yes" : "no"
 
+    # what the podcast declares, or true once any episode here declares it
+    ai_content = @episodes.any?(&:ai_content) || @podcast.ai_content
+    xml.podcast :txt, ai_content.to_s, purpose: "ai-content" unless ai_content.nil?
+
     @episodes.each_with_index do |ep, index|
       xml.item do
         xml.guid(episode_guid(ep, @feed), isPermaLink: !!ep.is_perma_link)
@@ -151,6 +155,7 @@ xml.rss "xmlns:atom" => "http://www.w3.org/2005/Atom",
         xml.itunes :subtitle, ep.subtitle unless ep.subtitle.blank?
         # NOTE: you'll only get a tag if this was explicitly set (pun intended)
         xml.itunes :explicit, ep.explicit unless ep.explicit.blank?
+        xml.podcast :txt, ep.ai_content.to_s, purpose: "ai-content" unless ep.ai_content.nil?
         xml.itunes :episodeType, ep.itunes_type unless ep.itunes_type.blank?
         xml.itunes :season, ep.season if ep.season?
         xml.itunes :episode, ep.number if ep.number?
@@ -178,6 +183,11 @@ xml.rss "xmlns:atom" => "http://www.w3.org/2005/Atom",
             xml.itunes :image, href: ep.ready_image.url
           elsif @itunes_image
             xml.itunes :image, href: @itunes_image.url
+          end
+
+          # shown for the episode's video before it plays
+          if ep.video_media? && (poster = ep.ready_preview_image)
+            xml.podcast :image, {href: poster.url, purpose: "poster", width: poster.width, height: poster.height, "aspect-ratio": poster.aspect_ratio}.compact
           end
 
           xml.itunes(:isClosedCaptioned, "Yes") if ep.is_closed_captioned

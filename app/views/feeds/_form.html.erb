@@ -41,6 +41,7 @@
           <%= render "form_distribution", podcast: podcast, feed: feed, form: form %>
         <% end %>
         <%= render "form_apple_settings", podcast: podcast, feed: feed, form: form if feed.apple_settings.connectable? && (feed.persisted? || feed.apple_settings.delivering?) %>
+        <%= render "form_youtube_settings", podcast: podcast, feed: feed, form: form if youtube_ui_enabled?(feed.podcast_id) && feed.youtube_settings.connectable? %>
       </div>
     </div>
   </div>

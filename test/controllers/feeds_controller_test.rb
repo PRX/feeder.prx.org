@@ -65,6 +65,132 @@ class FeedsControllerTest < ActionDispatch::IntegrationTest
     assert_not_requested :get, "https://aardvark.prx.org/shows"
   end
 
+  test "loads the YouTube settings without calling YouTube and retains the selections until the frame loads" do
+    credential = create(:youtube_credential, account_id: 123, channel_title: "My Channel")
+    create(:youtube_channel_feed_binding, feed: feed, credential: credential, playlist_id: "PL1", playlist_title: "The Show")
+    create(:youtube_config, feed: feed, category_id: "22")
+
+    get podcast_feed_url(podcast, feed)
+
+    assert_response :success
+    assert_select ".card-title", text: I18n.t("feeds.form_youtube_settings.title"), count: 1
+    assert_select %(select[name="feed[youtube_settings][credential_id]"] option[value="#{credential.id}"][selected]), text: "My Channel"
+    assert_select "form turbo-frame#youtube_connection_feed_#{feed.id}[loading='lazy'][src*='credential_id=#{credential.id}']" do
+      assert_select 'select[name="feed[youtube_settings][playlist_id]"][disabled]'
+      assert_select 'input[type="hidden"][name="feed[youtube_settings][playlist_id]"][value="PL1"]'
+      assert_select 'input[type="hidden"][name="feed[youtube_settings][category_id]"][value="22"]'
+    end
+    assert_select 'select[name="feed[youtube_settings][privacy_status]"] option[value="public"][selected]'
+    assert_select 'input[type="checkbox"][name="feed[youtube_settings][publish_enabled]"][checked]'
+    assert_select "#youtube-settings-card", text: /you certify that the content you are uploading/, count: 0
+    assert_select "#youtube-settings-card .badge", text: I18n.t("feeds.form_youtube_settings.publishing")
+    assert_not_requested :get, "https://youtube.googleapis.com/youtube/v3/playlists", query: hash_including({})
+
+    patch podcast_feed_url(podcast, feed), params: {feed: {title: "Changed", youtube_settings: {
+      credential_id: credential.id, playlist_id: "PL1", category_id: "22", privacy_status: "unlisted",
+      on_unpublish: "leave", on_media_change: "flag", publish_enabled: "1", notify_subscribers: "0"
+    }}}
+
+    assert_redirected_to podcast_feed_url(podcast, feed)
+    assert_equal "Changed", feed.reload.title
+    assert_equal "unlisted", feed.youtube_config.privacy_status
+    assert feed.youtube_config.on_unpublish_leave?
+    assert_equal "PL1", feed.youtube_channel_feed_binding.playlist_id
+    assert_not_requested :get, "https://youtube.googleapis.com/youtube/v3/playlists", query: hash_including({})
+  end
+
+  test "connects a feed to a YouTube channel" do
+    credential = create(:youtube_credential, account_id: 123)
+
+    get podcast_feed_url(podcast, feed)
+
+    assert_response :success
+    assert_select 'select[name="feed[youtube_settings][credential_id]"]' do
+      assert_select "option[selected]", count: 0
+    end
+    assert_select "turbo-frame#youtube_connection_feed_#{feed.id}:not([src])"
+    assert_select "#youtube-settings-card .badge", text: I18n.t("feeds.form_youtube_settings.not_connected")
+
+    patch podcast_feed_url(podcast, feed), params: {feed: {youtube_settings: {credential_id: credential.id, publish_enabled: "1"}}}
+
+    assert_response :unprocessable_entity
+    assert_select 'select.is-invalid[name="feed[youtube_settings][privacy_status]"]'
+    assert_select "turbo-frame#youtube_connection_feed_#{feed.id}[src*='credential_id=#{credential.id}']"
+    assert_nil feed.reload.youtube_channel_feed_binding
+
+    patch podcast_feed_url(podcast, feed), params: {feed: {youtube_settings: {
+      credential_id: credential.id, publish_enabled: "1", privacy_status: "public", on_unpublish: "make_private"
+    }}}
+
+    assert_redirected_to podcast_feed_url(podcast, feed)
+    assert_equal credential, feed.reload.youtube_channel_feed_binding.credential
+    assert feed.publish_youtube?
+  end
+
+  test "points to the Integrations tab when the account has no YouTube channels" do
+    create(:youtube_credential, account_id: 456)
+
+    get podcast_feed_url(podcast, feed)
+
+    assert_response :success
+    assert_select "#youtube-settings-card a[href='#{podcast_integrations_path(podcast)}']"
+    assert_select 'select[name="feed[youtube_settings][credential_id]"]', count: 0
+  end
+
+  test "flags a YouTube channel that needs reconnecting" do
+    credential = create(:youtube_credential, account_id: 123, status: "revoked")
+    create(:youtube_channel_feed_binding, feed: feed, credential: credential)
+    create(:youtube_config, feed: feed)
+
+    get podcast_feed_url(podcast, feed)
+
+    assert_response :success
+    assert_select "#youtube-settings-card .alert-warning a[href='#{podcast_integrations_path(podcast)}']"
+    assert_select "#youtube-settings-card .badge", text: I18n.t("feeds.form_youtube_settings.needs_reconnecting")
+  end
+
+  test "hides the YouTube settings from podcasts outside the pilot" do
+    credential = create(:youtube_credential, account_id: 123)
+
+    Rails.stub(:env, ActiveSupport::EnvironmentInquirer.new("production")) do
+      get podcast_feed_url(podcast, feed)
+
+      assert_response :success
+      assert_select "#youtube-settings-card", count: 0
+
+      patch podcast_feed_url(podcast, feed), params: {feed: {youtube_settings: {credential_id: credential.id}}}
+
+      assert_response :unprocessable_entity
+      assert_nil feed.reload.youtube_channel_feed_binding
+    end
+  end
+
+  test "has no YouTube settings for new or Megaphone feeds" do
+    create(:youtube_credential, account_id: 123)
+
+    get new_podcast_feed_url(podcast)
+    assert_response :success
+    assert_select "#youtube-settings-card", count: 0
+
+    stub_request(:get, %r{cms.megaphone.fm/api/organizations/.*/tags}).to_return(status: 200, body: "[]")
+    get podcast_feed_url(podcast, create(:megaphone_feed, podcast: podcast))
+    assert_response :success
+    assert_select "#youtube-settings-card", count: 0
+  end
+
+  test "disables the YouTube settings for read only users" do
+    credential = create(:youtube_credential, account_id: 123)
+    create(:youtube_channel_feed_binding, feed: feed, credential: credential)
+
+    ApplicationController.stub_any_instance(:prx_auth_token, build(:read_only_user, account_id: 123)) do
+      get podcast_feed_url(podcast, feed)
+    end
+
+    assert_response :success
+    assert_select 'select[name="feed[youtube_settings][credential_id]"][disabled]'
+    assert_select 'input[type="checkbox"][name="feed[youtube_settings][publish_enabled]"][disabled]'
+  end
+
   test "authorize new feed" do
     podcast.update(prx_account_uri: "/api/v1/accounts/456")
     get new_podcast_feed_url(podcast)

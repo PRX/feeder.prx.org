@@ -25,6 +25,11 @@ module EpisodeMedia
     medium_video?
   end
 
+  # has, or is due, a video file: a video episode, or one passing a video through
+  def video_media?
+    video? || (medium_passthru? && !!media.first&.video?)
+  end
+
   def validate_media_ready
     return unless published_at.present? && media?
 
@@ -76,6 +81,7 @@ module EpisodeMedia
   def copy_media(force = false)
     contents.each { |c| c.copy_media(force) }
     images.each { |i| i.copy_media(force) }
+    preview_images.each { |i| i.copy_media(force) }
     transcript&.copy_media(force)
     uncut&.copy_media(force)
     external_media_resource&.copy_media(force)

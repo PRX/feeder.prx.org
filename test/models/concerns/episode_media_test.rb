@@ -5,6 +5,28 @@ class EpisodeMediaTest < ActiveSupport::TestCase
   let(:c2) { build_stubbed(:content, status: "complete", position: 2) }
   let(:ep) { build(:episode, segment_count: 2, contents: [c1, c2]) }
 
+  describe "#video_media?" do
+    it "is a video episode, even before its file is ready" do
+      assert create(:hls_video_episode, uncut_status: "processing").video_media?
+    end
+
+    it "is a passthru episode with a video file" do
+      episode = create(:episode, medium: "passthru", segment_count: 1)
+      create(:content, episode: episode, status: "complete", medium: "video", mime_type: "video/mp4", original_url: "s3://prx-testing/test/video.mp4")
+
+      assert episode.reload.video_media?
+    end
+
+    it "is not an audio episode" do
+      refute create(:episode_with_media).video_media?
+
+      passthru = create(:episode, medium: "passthru", segment_count: 1)
+      create(:content, episode: passthru, status: "complete")
+
+      refute passthru.reload.video_media?
+    end
+  end
+
   describe "#validate_media_ready" do
     it "only runs on strict + published episodes with media" do
       e = build_stubbed(:episode, segment_count: 1)

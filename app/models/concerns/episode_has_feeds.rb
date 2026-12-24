@@ -23,7 +23,7 @@ module EpisodeHasFeeds
 
   def set_default_feeds
     if feeds.blank?
-      self.feeds = (podcast&.feeds || []).select { |feed| feed.default? || feed.integration_types.any? }
+      self.feeds = (podcast&.feeds || []).select { |feed| feed.default? || (feed.integration_types - [:youtube]).any? }
     end
   end
 

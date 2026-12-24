@@ -122,16 +122,63 @@ describe PublishFeedJob do
         end
       end
 
+      [
+        [:publish_rss!, nil],
+        [:retry!, Apple::RetryPublishingError.new("retry")],
+        [:error!, RuntimeError.new("boom")]
+      ].each do |transition, failure|
+        it "stops without writing state when its pipeline is replaced before #{transition}" do
+          old_pqi = PublishingPipelineState.start_pipeline!(podcast)
+          new_pqi = nil
+          original = PublishingPipelineState.method(transition)
+
+          reap_then_transition = ->(*args) {
+            travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+            PublishingPipelineState.expire_if_stale!(podcast)
+            new_pqi = PublishingPipelineState.start_pipeline!(podcast)
+            original.call(*args)
+          }
+
+          feeds = failure ? -> { raise failure } : [podcast.default_feed]
+          podcast.stub(:feeds, feeds) do
+            PublishingPipelineState.stub(transition, reap_then_transition) do
+              job.stub(:save_file, FeedBuilder.new(podcast, podcast.default_feed)) do
+                job.perform(podcast, old_pqi)
+              end
+            end
+          end
+
+          assert_equal ["created", "started", "expired"], old_pqi.publishing_pipeline_states.order(:id).pluck(:status)
+          assert_equal ["created"], new_pqi.publishing_pipeline_states.pluck(:status)
+        end
+      end
+
       it "will skip the publishing if the pub items are mismatched" do
         job.stub(:s3_client, stub_client) do
           PublishFeedJob.stub(:perform_later, nil) do
             PublishingPipelineState.start_pipeline!(podcast)
           end
 
+          current_item = PublishingQueueItem.current_unfinished_item(podcast)
           pub_item = PublishingQueueItem.create(podcast: podcast)
           assert job.mismatched_publishing_item?(podcast, pub_item)
           assert_equal :mismatched, job.perform(podcast, pub_item)
+          assert_nil current_item.reload.job_id
         end
+      end
+
+      it "aborts cleanly without erroring the pipeline on duplicate delivery of an already-started pub item" do
+        pqi = PublishingPipelineState.start_pipeline!(podcast)
+        PublishingPipelineState.start!(pqi, job_id: job.job_id)
+
+        rss_called = false
+        job.stub(:publish_rss, ->(*) { rss_called = true }) do
+          job.perform(podcast, pqi)
+        end
+
+        refute rss_called
+        assert_equal ["created", "started"], pqi.publishing_pipeline_states.order(:id).pluck(:status)
+        assert_equal job.job_id, pqi.reload.job_id
       end
 
       it "will skip the publishing if the pub items are null" do
@@ -152,7 +199,7 @@ describe PublishFeedJob do
           # `settle_remaining` is called at the end of the publishing job
           # This means pub_item has been picked up and scheduled
           assert_equal "created", pub_item.reload.last_pipeline_state
-          PublishingPipelineState.complete!(podcast)
+          PublishingPipelineState.complete!(pub_item)
           assert_equal "complete", pub_item.reload.last_pipeline_state
 
           # Start a pipeline: Create publishing item and transition that item's pipeline to :created
@@ -178,7 +225,7 @@ describe PublishFeedJob do
       mixed_feed.reload
       podcast.stub(:feeds, [mixed_feed]) do
         errors = {apple: apple_error, megaphone: megaphone_error}
-        mixed_feed.stub(:publish_integration!, ->(integration) {
+        mixed_feed.stub(:publish_integration!, ->(integration, heartbeat:) {
           calls << integration
           raise errors[integration] if errors[integration]
         }) do
@@ -263,7 +310,7 @@ describe PublishFeedJob do
 
     def publish_both_feeds(errors = {})
       actions = delivery_feeds.map do |feed|
-        ->(integration) {
+        ->(integration, heartbeat:) {
           assert_equal :apple, integration
           calls << [:integration, feed.id]
           Rails.logger.info("Publishing test episode")
@@ -274,7 +321,7 @@ describe PublishFeedJob do
         podcast.stub(:feeds, delivery_feeds) do
           delivery_feeds[0].stub(:publish_integration!, actions[0]) do
             delivery_feeds[1].stub(:publish_integration!, actions[1]) do
-              job.stub(:publish_rss, ->(_, feed) { calls << [:rss, feed.id] }) do
+              job.stub(:publish_rss, ->(_, _, feed) { calls << [:rss, feed.id] }) do
                 queue_item = PublishingPipelineState.start_pipeline!(podcast)
                 job.perform(podcast, queue_item)
               end
@@ -341,6 +388,195 @@ describe PublishFeedJob do
     end
   end
 
+  describe "publishing YouTube" do
+    include ActiveJob::TestHelper
+
+    let(:podcast) { create(:podcast) }
+    let(:youtube_feed) do
+      feed = podcast.default_feed
+      create(:youtube_channel_feed_binding, feed: feed)
+      create(:youtube_config, feed: feed)
+      feed.reload
+    end
+    let(:calls) { [] }
+    let(:videos_url) { "https://youtube.googleapis.com/youtube/v3/videos" }
+    let(:json) { {"Content-Type" => "application/json"} }
+
+    def create_video(**attrs)
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+      defaults = {video_id: "vid1", metadata_digest: Youtube::Metadata.new(episode, youtube_feed).digest}
+      create(:youtube_video, episode: episode, feed: youtube_feed, credential: youtube_feed.youtube_channel_feed_binding.credential, **defaults.merge(attrs))
+    end
+
+    # Run the pipeline for the feed, without building its RSS
+    def run_pipeline(queue_item = PublishingPipelineState.start_pipeline!(podcast))
+      capture_json_logs do
+        podcast.stub(:feeds, [youtube_feed]) do
+          job.stub(:publish_rss, ->(*) { calls << :rss }) do
+            job.perform(podcast, queue_item)
+          end
+        end
+      end
+    end
+
+    # What Podcast.release! does every five minutes
+    def retry_pipeline
+      PublishingPipelineState.retry_failed_pipelines!
+      run_pipeline(PublishingQueueItem.current_unfinished_item(podcast))
+    end
+
+    def run_publish_job
+      perform_enqueued_jobs(only: Youtube::PublishJob)
+    end
+
+    def pipeline_statuses
+      PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
+    end
+
+    def status(video)
+      video.reload.youtube_episode.status
+    end
+
+    it "is one of the feed's integrations" do
+      assert_equal [:youtube], youtube_feed.integration_types
+    end
+
+    it "has nothing to do for a feed whose videos are all in order" do
+      create_video(status: "published", privacy_status: "public")
+
+      run_pipeline
+
+      assert_equal [:rss], calls
+      assert_includes pipeline_statuses, "published_integration"
+      assert PublishingPipelineState.complete?(podcast)
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+    end
+
+    it "starts a job for videos with work left, and has the pipeline come back" do
+      create_video(status: "processing", uploaded_at: 1.minute.ago)
+
+      logs = run_pipeline
+
+      # youtube is only asked by the job, so RSS never waits on it
+      assert_equal [:rss], calls
+      assert_not_requested :any, /googleapis/
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_includes pipeline_statuses, "error_integration"
+      assert PublishingPipelineState.complete?(podcast)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+      unfinished = logs.find { |line| line["msg"] == "YouTube videos unfinished" }
+      assert_equal 30, unfinished["level"]
+      assert_includes unfinished["tags"], "integration:youtube"
+      refute logs.any? { |line| line["msg"] == "Integration feed publish failed" }
+    end
+
+    it "starts a job for an episode that is due a video" do
+      youtube_feed.youtube_config.update_column(:publish_after, 1.week.ago)
+      episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+
+      run_pipeline
+
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_nil episode.youtube_video(youtube_feed.youtube_channel_feed_binding.channel_id)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+      run_publish_job
+
+      assert episode.youtube_video(youtube_feed.youtube_channel_feed_binding.channel_id)
+      assert_enqueued_with(job: Youtube::UploadVideoJob)
+    end
+
+    it "does not come back for a video that youtube rejected" do
+      create_video(status: "rejected", rejection_reason: "duplicate")
+
+      run_pipeline
+
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+    end
+
+    it "records an unexpected YouTube failure and still publishes RSS" do
+      logs = Youtube::Publisher.stub_any_instance(:mark_deliveries!, -> { raise StandardError.new("unexpected") }) do
+        run_pipeline
+      end
+
+      assert_equal [:rss], calls
+      assert_includes pipeline_statuses, "error_integration"
+      assert PublishingPipelineState.complete?(podcast)
+      assert logs.any? { |line| line["msg"] == "Integration feed publish failed" }
+    end
+
+    it "is retried by the pipeline until the video is live" do
+      video = create_video(status: "processing", privacy_status: "private", uploaded_at: 1.minute.ago)
+      listed = ->(upload_status) {
+        {status: 200, headers: json, body: {items: [{id: "vid1", snippet: {categoryId: "22"}, status: {uploadStatus: upload_status, privacyStatus: "private"}}]}.to_json}
+      }
+      stub_request(:get, videos_url).with(query: hash_including({})).to_return(listed.call("uploaded"), listed.call("processed"))
+      stub_request(:put, videos_url).with(query: hash_including({})).to_return(status: 200, headers: json, body: {id: "vid1", status: {}}.to_json)
+
+      run_pipeline
+      run_publish_job
+
+      assert_equal :processing, status(video)
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+      retry_pipeline
+      run_publish_job
+
+      assert_equal :published, status(video)
+      assert video.youtube_episode.delivery_status.delivered?
+      # the pipeline finds out on its next run
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+
+      retry_pipeline
+
+      assert_equal [:rss, :rss, :rss], calls
+      assert PublishingPipelineState.complete?(podcast)
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+    end
+
+    it "keeps coming back for a video that cannot be updated yet" do
+      video = create_video(status: "ready", privacy_status: "private")
+      stub_request(:get, videos_url).with(query: hash_including({}))
+        .to_return(status: 403, body: {error: {message: "Quota used up", errors: [{reason: "quotaExceeded"}]}}.to_json, headers: json)
+
+      run_pipeline
+      run_publish_job
+
+      assert_equal :ready, status(video)
+      assert_match(/quotaExceeded/, video.last_error)
+
+      retry_pipeline
+
+      assert_equal [:rss, :rss], calls
+      assert_enqueued_with(job: Youtube::PublishJob, args: [youtube_feed])
+      assert_equal [podcast], PublishingPipelineState.latest_failed_podcasts.to_a
+    end
+
+    it "skips feeds that are not publishing to YouTube" do
+      youtube_feed.youtube_config.update!(publish_enabled: false)
+      create_video(status: "processing")
+
+      run_pipeline
+
+      assert_equal [:rss], calls
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+      assert_empty PublishingPipelineState.latest_failed_podcasts
+    end
+
+    it "skips feeds whose channel needs reconnecting" do
+      youtube_feed.youtube_channel_feed_binding.credential.mark_revoked!
+      create_video(status: "processing")
+
+      run_pipeline
+
+      assert_equal [:rss], calls
+      assert_no_enqueued_jobs only: Youtube::PublishJob
+    end
+  end
+
   describe "publishing Apple HLS" do
     let(:podcast) { create(:podcast) }
     let(:hls_feed) do
@@ -365,9 +601,10 @@ describe PublishFeedJob do
     def publish_hls_feed(hls_error: nil, hls_assets: [], video_enabled: true)
       stub_show(video_enabled) unless video_enabled.nil?
 
-      publisher = ->(show_feed_binding:, episodes:) {
+      publisher = ->(show_feed_binding:, episodes:, heartbeat:) {
         assert_equal hls_feed.apple_show_feed_binding, show_feed_binding
         calls << :hls
+        heartbeat.call
         raise hls_error if hls_error
         hls_assets
       }
@@ -454,6 +691,31 @@ describe PublishFeedJob do
       assert PublishingPipelineState.complete?(podcast)
       assert logs.any? { |line| line["msg"] == "Apple HLS publish failed" }
     end
+
+    it "aborts HLS publish without publishing RSS once ownership is lost" do
+      stub_show(true)
+      old_pqi = PublishingPipelineState.start_pipeline!(podcast)
+      new_pqi = nil
+
+      publisher = ->(show_feed_binding:, episodes:, heartbeat:) {
+        travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+        PublishingPipelineState.expire_if_stale!(podcast)
+        new_pqi = PublishingPipelineState.start_pipeline!(podcast)
+        heartbeat.call
+        flunk "continued HLS publish after losing ownership"
+      }
+
+      podcast.stub(:feeds, [hls_feed]) do
+        Apple::HlsAlternateAssetPublisher.stub(:publish!, publisher) do
+          job.stub(:publish_rss, ->(*) { flunk "Published rss after losing ownership" }) do
+            job.perform(podcast, old_pqi)
+          end
+        end
+      end
+
+      assert_equal ["created", "started", "expired"], old_pqi.publishing_pipeline_states.order(:id).pluck(:status)
+      assert_equal ["created"], new_pqi.publishing_pipeline_states.pluck(:status)
+    end
   end
 
   describe "publishing to apple" do
@@ -474,13 +736,72 @@ describe PublishFeedJob do
         job.stub(:s3_client, stub_client) do
           pqi = PublishingPipelineState.start_pipeline!(podcast)
           # Simulate some method blowing up
-          private_feed.stub(:publish_integration!, ->(_) { raise "random apple error" }) do
+          private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise "random apple error" }) do
             podcast.stub(:feeds, [private_feed]) do
               assert_raises(RuntimeError) { job.perform(podcast, pqi) }
               assert_equal ["created", "started", "error_integration", "error"], PublishingPipelineState.where(podcast: podcast).latest_pipelines.order(id: :asc).pluck(:status)
             end
           end
         end
+      end
+
+      it "passes the integration a heartbeat for its checkpoints" do
+        pqi = PublishingPipelineState.start_pipeline!(podcast)
+        calls = []
+
+        beat = ->(item) { calls << [:beat, item] }
+        integration = ->(_integration, heartbeat:) {
+          calls << [:integration]
+          heartbeat.call
+        }
+        rss = ->(*) {
+          calls << [:rss]
+          FeedBuilder.new(podcast, private_feed)
+        }
+
+        PublishingPipelineState.stub(:heartbeat!, beat) do
+          private_feed.stub(:publish_integration!, integration) do
+            podcast.stub(:feeds, [private_feed]) do
+              job.stub(:save_file, rss) do
+                job.perform(podcast, pqi)
+              end
+            end
+          end
+        end
+
+        assert_equal [[:integration], [:beat, pqi], [:rss]], calls
+        assert_equal "complete", pqi.reload.last_pipeline_state
+        refute_nil pqi.heartbeat_at
+      end
+
+      it "aborts when a wait-loop heartbeat finds its pipeline expired" do
+        old_pqi = PublishingPipelineState.start_pipeline!(podcast)
+        new_pqi = nil
+        ticks = 0
+
+        waiting = ->(_integration, heartbeat:) {
+          Apple::ApiWaiting.wait_for([:ep], wait_interval: 0.seconds) do |remaining|
+            ticks += 1
+            heartbeat.call
+            travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+            PublishingPipelineState.expire_if_stale!(podcast)
+            new_pqi = PublishingPipelineState.start_pipeline!(podcast)
+            remaining
+          end
+        }
+
+        private_feed.stub(:publish_integration!, waiting) do
+          podcast.stub(:feeds, [private_feed]) do
+            job.stub(:save_file, ->(*) { flunk "Published rss after losing ownership" }) do
+              job.perform(podcast, old_pqi)
+            end
+          end
+        end
+
+        assert_equal 2, ticks
+        assert_equal ["created", "started", "expired"], old_pqi.publishing_pipeline_states.order(:id).pluck(:status)
+        assert_equal ["created"], new_pqi.publishing_pipeline_states.pluck(:status)
+        assert_nil new_pqi.reload.heartbeat_at
       end
     end
 
@@ -489,16 +810,33 @@ describe PublishFeedJob do
         apple_feed.delegated_delivery_config.update!(publish_enabled: false)
 
         private_feed.stub(:publish_integration!, ->(*) { flunk "Published a disabled integration" }) do
-          assert_nil job.publish_integration(podcast, apple_feed, :apple)
+          assert_nil job.publish_integration(podcast, nil, apple_feed, :apple)
         end
       end
 
       it "does run the apple publishing if the config is present and marked as publishable" do
         assert apple_feed.delegated_delivery_config.present?
         assert apple_feed.delegated_delivery_config.publish_enabled
+        pqi = PublishingPipelineState.start_pipeline!(podcast)
         private_feed.stub(:publish_integration!, :publishing_apple!) do
-          assert_equal :publishing_apple!, job.publish_integration(podcast, apple_feed, :apple)
+          assert_equal :publishing_apple!, job.publish_integration(podcast, pqi, apple_feed, :apple)
         end
+      end
+
+      it "re-raises lost ownership instead of recording an integration error" do
+        old_pqi = PublishingPipelineState.start_pipeline!(podcast)
+        travel PublishingPipelineState::HEARTBEAT_STALE_AFTER + 1.second
+        PublishingPipelineState.expire_if_stale!(podcast)
+        new_pqi = PublishingPipelineState.start_pipeline!(podcast)
+
+        private_feed.stub(:publish_integration!, :publishing_apple!) do
+          assert_raises(PublishingPipelineState::LostOwnershipError) do
+            job.publish_integration(podcast, old_pqi, apple_feed, :apple)
+          end
+        end
+
+        assert_equal ["created"], new_pqi.publishing_pipeline_states.pluck(:status)
+        assert_equal ["created", "expired"], old_pqi.publishing_pipeline_states.order(:id).pluck(:status)
       end
 
       describe "when the apple publishing fails" do
@@ -528,7 +866,7 @@ describe PublishFeedJob do
             PublishFeedJob.stub(:s3_client, stub_client) do
               episode1.stub(:measure_asset_processing_duration, duration) do
                 episode2.stub(:measure_asset_processing_duration, nil) do
-                  private_feed.stub(:publish_integration!, ->(_) { raise Apple::AssetStateTimeoutError.new(episodes) }) do
+                  private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise Apple::AssetStateTimeoutError.new(episodes) }) do
                     podcast.stub(:feeds, [private_feed]) do
                       lines = capture_json_logs do
                         PublishingQueueItem.ensure_queued!(podcast)
@@ -554,7 +892,7 @@ describe PublishFeedJob do
           assert apple_feed.delegated_delivery_config.present?
           assert apple_feed.delegated_delivery_config.publish_enabled
 
-          private_feed.stub(:publish_integration!, ->(_) { raise Apple::AssetStateTimeoutError.new([]) }) do
+          private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise Apple::AssetStateTimeoutError.new([]) }) do
             podcast.stub(:feeds, [private_feed]) do
               PublishingPipelineState.attempt!(feed.podcast, perform_later: false)
 
@@ -572,7 +910,7 @@ describe PublishFeedJob do
           feed.reload
 
           PublishFeedJob.stub(:s3_client, stub_client) do
-            private_feed.stub(:publish_integration!, ->(_) { raise "some apple error" }) do
+            private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise "some apple error" }) do
               feed.podcast.stub(:feeds, [podcast.public_feed, private_feed, feed]) do
                 # no error raised
                 PublishingPipelineState.attempt!(feed.podcast, perform_later: false)
@@ -587,7 +925,7 @@ describe PublishFeedJob do
           assert apple_feed.delegated_delivery_config.publish_enabled
           apple_feed.delegated_delivery_config.update!(sync_blocks_rss: true)
 
-          private_feed.stub(:publish_integration!, ->(_) { raise StandardError.new("some apple error") }) do
+          private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise StandardError.new("some apple error") }) do
             podcast.stub(:feeds, [private_feed]) do
               assert_raises(StandardError) { PublishingPipelineState.attempt!(feed.podcast, perform_later: false) }
 
@@ -605,7 +943,7 @@ describe PublishFeedJob do
           feed.reload
 
           PublishFeedJob.stub(:s3_client, stub_client) do
-            private_feed.stub(:publish_integration!, ->(_) { raise Apple::AssetStateTimeoutError.new([]) }) do
+            private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise Apple::AssetStateTimeoutError.new([]) }) do
               feed.podcast.stub(:feeds, [podcast.public_feed, private_feed, feed]) do
                 # no error raised, continues to RSS
                 PublishingPipelineState.attempt!(feed.podcast, perform_later: false)
@@ -626,7 +964,7 @@ describe PublishFeedJob do
           PublishFeedJob.stub(:s3_client, stub_client) do
             episode1.stub(:measure_asset_processing_duration, 2000) do
               episode2.stub(:measure_asset_processing_duration, nil) do
-                private_feed.stub(:publish_integration!, ->(_) { raise Apple::AssetStateTimeoutError.new(episodes) }) do
+                private_feed.stub(:publish_integration!, ->(_integration, heartbeat:) { raise Apple::AssetStateTimeoutError.new(episodes) }) do
                   feed.podcast.stub(:feeds, [podcast.public_feed, private_feed, feed]) do
                     lines = capture_json_logs do
                       PublishingQueueItem.ensure_queued!(podcast)

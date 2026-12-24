@@ -17,6 +17,52 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "has its content declarations on a card with explicit" do
+    podcast.update!(made_for_kids: false)
+
+    get edit_episode_url(episode)
+
+    assert_select ".card", text: /Content Declarations/ do
+      assert_select "select", count: 4
+      assert_select "select[name='episode[explicit_option]'] option[selected][value=inherit]", text: "Explicit (Inherited)"
+      assert_select "select[name='episode[ai_content]'] option[selected]", text: "Not declared (Inherited)"
+      assert_select "select[name='episode[made_for_kids]'] option[selected]", text: "No (Inherited)"
+      assert_select "select[name='episode[paid_product_placement]'] option[selected]", text: "Not declared (Inherited)"
+      assert_select "label", text: "Made for Kids"
+      assert_select "label", text: "Paid Promotion"
+    end
+  end
+
+  test "declares made for kids and paid promotion, or leaves them to the podcast" do
+    patch episode_url(episode), params: {episode: {made_for_kids: "true", paid_product_placement: "false"}}
+
+    assert_equal true, episode.reload.made_for_kids
+    assert_equal false, episode.paid_product_placement
+
+    patch episode_url(episode), params: {episode: {made_for_kids: "", paid_product_placement: ""}}
+
+    assert_nil episode.reload.made_for_kids
+    assert_nil episode.paid_product_placement
+  end
+
+  test "declares ai-generated content, or leaves it to the podcast" do
+    podcast.update!(ai_content: true)
+
+    get edit_episode_url(episode)
+    assert_select "select[name='episode[ai_content]'] option[selected][value='']", text: "Yes (Inherited)"
+
+    patch episode_url(episode), params: {episode: {ai_content: "false"}}
+    assert_equal false, episode.reload.ai_content
+    assert_equal false, episode.ai_content_with_default
+
+    get edit_episode_url(episode)
+    assert_select "select[name='episode[ai_content]'] option[selected][value='false']", text: "No"
+
+    patch episode_url(episode), params: {episode: {ai_content: ""}}
+    assert_nil episode.reload.ai_content
+    assert_equal true, episode.ai_content_with_default
+  end
+
   test "should create episode" do
     assert_difference("Episode.count") do
       post podcast_episodes_url(podcast), params: {episode: params}
@@ -88,6 +134,26 @@ class EpisodesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "turbo-frame#apple-hls-statuses[src=?] .prx-badge-not_published", episode_apple_hls_status_path(episode)
     assert_not_requested :any, /aardvark/
+  end
+
+  test "renders YouTube status badges" do
+    video_episode = create(:hls_video_episode, podcast: podcast, published_at: 1.day.ago)
+
+    get edit_episode_url(video_episode)
+
+    assert_response :success
+    assert_select "turbo-frame#youtube-statuses", count: 0
+
+    feed = podcast.default_feed
+    create(:youtube_channel_feed_binding, feed: feed, credential: create(:youtube_credential, account_id: podcast.account_id))
+    create(:youtube_config, feed: feed).update_column(:publish_after, 1.week.ago)
+
+    get edit_episode_url(video_episode)
+
+    assert_response :success
+    assert_select "turbo-frame#youtube-statuses .prx-badge-pending", text: "Pending"
+    assert_select "turbo-frame#youtube-statuses a[data-controller=polling][href=?]", episode_youtube_status_path(video_episode)
+    assert_not_requested :any, /googleapis/
   end
 
   test "authorizes editing podcasts" do

@@ -4,12 +4,12 @@ class PodcastIntegrationsController < ApplicationController
   before_action :set_podcast
 
   def show
-    load_apple_credentials
+    load_integrations_page
   end
 
   def update
     authorize @podcast, :update_apple_key?
-    load_apple_credentials
+    load_integrations_page
 
     submitted_key_id = podcast_integration_params[:apple_key_id].presence
     selected_key = @apple_keys.find_by(id: submitted_key_id) if submitted_key_id

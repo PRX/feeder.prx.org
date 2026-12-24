@@ -1,0 +1,6 @@
+<%= turbo_frame_tag dom_id(@feed, :youtube_connection) do %>
+  <%= fields_for "feed[youtube_settings]", @youtube_settings do |youtube| %>
+    <%= render "feeds/youtube_connection_fields", feed: @feed, settings: @youtube_settings, youtube: youtube,
+          playlists: @playlists, categories: @categories, loading: false, lookup_failed: @lookup_failed %>
+  <% end %>
+<% end %>

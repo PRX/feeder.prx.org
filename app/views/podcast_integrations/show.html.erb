@@ -107,5 +107,9 @@
         <% end %>
       </div>
     </div>
+
+    <% if youtube_ui_enabled?(@podcast.id) %>
+      <%= render "podcast_integrations/youtube_credentials", podcast: @podcast, credentials: @youtube_credentials %>
+    <% end %>
   </div>
 </div>

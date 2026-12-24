@@ -5,7 +5,8 @@ class SyncLog < ApplicationRecord
 
   INTEGRATION_CLASSES = {
     "apple" => "Apple::SyncLog",
-    "megaphone" => "SyncLog"
+    "megaphone" => "SyncLog",
+    "youtube" => "Youtube::SyncLog"
   }.freeze
 
   # kinda like an AR polymorphic relation, but not using that

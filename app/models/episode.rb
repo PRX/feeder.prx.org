@@ -6,6 +6,7 @@ require "text_sanitizer"
 class Episode < ApplicationRecord
   include EpisodeAdBreaks
   include EpisodeAppleHls
+  include EpisodeYoutube
   include EpisodeEnclosure
   include EpisodeFilters
   include EpisodeHasFeeds
@@ -41,6 +42,7 @@ class Episode < ApplicationRecord
 
   has_many :episode_imports
   has_many :images, -> { order("created_at DESC") }, class_name: "EpisodeImage", autosave: true, dependent: :destroy, inverse_of: :episode
+  has_many :preview_images, -> { order("created_at DESC") }, class_name: "EpisodePreviewImage", autosave: true, dependent: :destroy, inverse_of: :episode
   has_many :persons, as: :owner, inverse_of: :owner
   has_many :locations, as: :owner, inverse_of: :owner
   has_many :apple_podcast_containers, class_name: "Apple::PodcastContainer"
@@ -51,11 +53,13 @@ class Episode < ApplicationRecord
     :apple_podcast_container_ids=
 
   has_one :ready_image, -> { complete_or_replaced.order("created_at DESC") }, class_name: "EpisodeImage"
+  has_one :ready_preview_image, -> { complete_or_replaced.order("created_at DESC") }, class_name: "EpisodePreviewImage"
   has_one :transcript, -> { order("created_at DESC") }, dependent: :destroy, inverse_of: :episode
 
   accepts_nested_attributes_for :contents, allow_destroy: true, reject_if: ->(c) { c[:id].blank? && c[:original_url].blank? }
   accepts_nested_attributes_for :uncut, allow_destroy: true, reject_if: ->(u) { u[:id].blank? && u[:original_url].blank? }
   accepts_nested_attributes_for :images, allow_destroy: true, reject_if: ->(i) { i[:id].blank? && i[:original_url].blank? }
+  accepts_nested_attributes_for :preview_images, allow_destroy: true, reject_if: ->(i) { i[:id].blank? && i[:original_url].blank? }
   accepts_nested_attributes_for :persons, allow_destroy: true, reject_if: :all_blank
   accepts_nested_attributes_for :locations, allow_destroy: true, reject_if: :all_blank
   accepts_nested_attributes_for :transcript, allow_destroy: true, reject_if: ->(t) { t[:id].blank? && t[:original_url].blank? }
@@ -194,6 +198,14 @@ class Episode < ApplicationRecord
 
   def explicit_content
     (explicit || podcast&.explicit) == "true"
+  end
+
+  # What is declared of the episode's content: its own answer, or else its
+  # podcast's. Nil when neither has said.
+  Podcast::DECLARATIONS.each do |declaration|
+    define_method(:"#{declaration}_with_default") do
+      self[declaration].nil? ? podcast&.public_send(declaration) : self[declaration]
+    end
   end
 
   # UI displays nil as "inherit"

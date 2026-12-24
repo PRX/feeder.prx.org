@@ -131,6 +131,12 @@ describe MediaResource do
     end
   end
 
+  it "saves video file sizes larger than a 32 bit integer" do
+    video = create(:uncut_video, episode: create(:video_episode))
+    video.update!(file_size: 3.gigabytes)
+    assert_equal 3.gigabytes, video.reload.file_size
+  end
+
   it "detects audio/video mediums" do
     mr = build_stubbed(:media_resource, status: "started", medium: nil)
 

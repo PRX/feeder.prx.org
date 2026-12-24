@@ -100,6 +100,11 @@ module PodcastsHelper
     Podcast::VALID_EXPLICITS.map { |val| [I18n.t("helpers.label.podcast.explicits.#{val}"), val] }
   end
 
+  # blank is a podcast that has not said
+  def podcast_declaration_options
+    [["undeclared", ""], ["true", "true"], ["false", "false"]].map { |key, val| [I18n.t("helpers.label.podcast.declarations.#{key}"), val] }
+  end
+
   def podcast_serial_order_options
     [false, true].map { |val| [I18n.t("helpers.label.podcast.serial_orders.#{val}"), val] }
   end

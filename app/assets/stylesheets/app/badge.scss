@@ -3,6 +3,8 @@
 .prx-badge-scheduled,
 .prx-badge-cancelled,
 .prx-badge-expired,
+.prx-badge-outdated,
+.prx-badge-waiting_for_quota,
 .prx-badge-draft {
   background: $warning;
   color: $black;
@@ -22,6 +24,7 @@
 
 .prx-badge-started,
 .prx-badge-retrying,
+.prx-badge-uploading,
 .prx-badge-importing {
   background: $primary;
 }
@@ -29,12 +32,14 @@
 .badge.bg-info,
 .prx-badge-processing,
 .prx-badge-staged,
+.prx-badge-ready,
 .prx-badge-uploaded {
   background: $info;
   color: $black;
 }
 
 .prx-badge-disconnected,
+.prx-badge-archived,
 .prx-badge-not_eligible,
 .prx-badge-not_in_feed,
 .prx-badge-not_published,
@@ -48,6 +53,9 @@
 .prx-badge-not_found,
 .prx-badge-bad_timings,
 .prx-badge-no_media,
+.prx-badge-missing,
+.prx-badge-rejected,
+.prx-badge-too_long,
 .prx-badge-failed,
 .prx-badge-error {
   background: $danger;

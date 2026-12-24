@@ -14,6 +14,15 @@ describe Api::Auth::FeedRepresenter do
     _(json["guid"]).must_equal "testguid"
   end
 
+  it "writes times as ISO 8601" do
+    time = Time.utc(2026, 1, 2, 3, 4, 5.678r)
+    feed.update!(private: true, enclosure_updated_at: time)
+    feed.tokens.create!(label: "tok", token: "tok12345678", expires_at: time)
+
+    _(json["enclosureUpdatedAt"]).must_equal "2026-01-02T03:04:05.678Z"
+    _(json["tokens"][0]["expires"]).must_equal "2026-01-02T03:04:05.678Z"
+  end
+
   it "has links" do
     _(json["_links"]["self"]["href"]).must_equal "/api/v1/authorization/podcasts/#{feed.podcast.id}/feeds/#{feed.id}"
     _(json["_links"]["prx:podcast"]["href"]).must_equal "/api/v1/authorization/podcasts/#{feed.podcast.id}"

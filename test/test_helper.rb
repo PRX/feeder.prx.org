@@ -25,6 +25,8 @@ ENV["ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"] = "maybeyouarefeelingsaltyab
 ENV["PODPING_AUTH_TOKEN"] = "test_token"
 ENV["APPLE_PODCASTS_CONNECT_API_URL"] = "https://aardvark.prx.org/"
 ENV["APPLE_PODCASTS_CONNECT_API_AUD_NAME"] = "aardvark"
+ENV["YOUTUBE_CLIENT_ID"] = "youtube-client-id"
+ENV["YOUTUBE_CLIENT_SECRET"] = "youtube-client-secret"
 
 ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"

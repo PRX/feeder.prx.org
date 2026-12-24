@@ -9,10 +9,21 @@ module EpisodesHelper
     Episode::VALID_ITUNES_TYPES.map { |val| [I18n.t("helpers.label.episode.itunes_types.#{val}"), val] }
   end
 
-  def episode_explicit_options
+  # inherit follows the podcast, whose own value is named
+  def episode_explicit_options(episode)
+    podcast_value = I18n.t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")
+
     ["inherit"].concat(Podcast::VALID_EXPLICITS).map do |val|
-      [I18n.t("helpers.label.episode.explicit_options.#{val}"), val]
+      [I18n.t("helpers.label.episode.explicit_options.#{val}", podcast_value: podcast_value), val]
     end
+  end
+
+  # blank follows the podcast, whose own answer is named
+  def episode_declaration_options(episode, declaration)
+    podcast = episode.podcast&.public_send(declaration)
+    inherit = I18n.t("helpers.label.episode.declarations.inherit", podcast_value: I18n.t("helpers.label.podcast.declarations.#{podcast.nil? ? "undeclared" : podcast}"))
+
+    [[inherit, ""], [I18n.t("helpers.label.podcast.declarations.true"), "true"], [I18n.t("helpers.label.podcast.declarations.false"), "false"]]
   end
 
   # Delivery status of the episode in each feed delivering it through the
@@ -42,6 +53,10 @@ module EpisodesHelper
     end
   end
 
+  def youtube_ui_enabled?(podcast_id)
+    Youtube.enabled_for?(podcast_id)
+  end
+
   # Public feeds of the episode with Apple HLS video turned on.
   def episode_apple_hls_feeds(episode)
     return [] unless apple_hls_ui_enabled?(episode&.podcast_id)
@@ -49,6 +64,43 @@ module EpisodesHelper
     episode.feeds.select do |feed|
       feed.publish_apple_hls? && (episode.video? || Apple::HlsAlternateAssetPublisher.asset_for(episode, feed: feed))
     end
+  end
+
+  # The episode's video on each of its feeds' YouTube channels
+  def episode_youtube_statuses(episode)
+    return [] unless youtube_ui_enabled?(episode&.podcast_id)
+
+    Youtube::EpisodeStatus.for_episode(episode)
+  end
+
+  # Whether the episode has details of its own to give YouTube
+  def episode_youtube_settings?(episode)
+    episode.persisted? && youtube_ui_enabled?(episode.podcast_id) && episode.video_media? &&
+      episode.podcast.feeds.joins(:youtube_config).exists?
+  end
+
+  # YouTube's terms set the wording, where it is shown, and the address it
+  # gives on a mobile device (API Services Terms of Service, 9.1)
+  def youtube_upload_notice
+    mobile = request.user_agent.to_s.match?(/Mobi/i)
+    t("youtube.upload_notice_html", url: mobile ? "http://m.youtube.com/terms" : "https://www.youtube.com/t/terms")
+  end
+
+  # Whether a video uploaded for the episode goes on to YouTube, which has
+  # the user certify what they upload
+  def episode_youtube_upload_notice?(episode)
+    youtube_ui_enabled?(episode.podcast_id) && (episode.medium_video? || episode.medium_passthru?) && episode.youtube_feeds.any?
+  end
+
+  # Those details, there to fill in when the episode has none yet
+  def episode_youtube_config(episode)
+    episode.youtube_config || episode.build_youtube_config
+  end
+
+  # e.g. "00:01:23 - 00:02:00", or "- end" for a section that runs out the file
+  def episode_youtube_section(section)
+    start, stop = section
+    "#{start.to_f.to_time_summary} - #{stop ? stop.to_f.to_time_summary : t("episodes.youtube_statuses.to_the_end")}"
   end
 
   def episode_integration_label(name, feed)
@@ -127,7 +179,7 @@ module EpisodesHelper
 
   def episode_medium_options(episode = nil)
     ordered_keys =
-      if episode&.medium_video? || apple_hls_ui_enabled?(episode&.podcast_id)
+      if episode&.medium_video? || apple_hls_ui_enabled?(episode&.podcast_id) || youtube_ui_enabled?(episode&.podcast_id)
         %w[audio uncut video passthru override]
       else
         %w[audio uncut passthru override]

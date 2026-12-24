@@ -1,0 +1,10 @@
+// as tall as its text
+.form-floating > textarea.form-control-autosize {
+  field-sizing: content;
+  height: auto;
+
+  // browsers that can't size to content get a fixed box
+  @supports not (field-sizing: content) {
+    height: 10rem;
+  }
+}

@@ -1,0 +1,28 @@
+<div class="col-12 mb-4">
+  <div class="card shadow border-0">
+    <div class="card-header card-header-light">
+      <h2 class="card-title h5"><%= t(".title") %></h2>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-12 col-md-6 mb-4">
+          <div class="form-floating input-group">
+            <%= form.select :explicit_option, episode_explicit_options(episode) %>
+            <%= form.label :explicit_option %>
+            <%= field_help_text t("episodes.form_main.help.explicit", podcast_value: t("helpers.label.podcast.explicits.#{episode.podcast.explicit}")) %>
+          </div>
+        </div>
+
+        <% Podcast::DECLARATIONS.each_with_index do |declaration, index| %>
+          <div class="<%= class_names("col-12", "col-md-6", "mb-4": index.zero?, "mb-4 mb-md-0": index == 1) %>">
+            <div class="form-floating input-group">
+              <%= form.select declaration, episode_declaration_options(episode, declaration), {selected: episode[declaration].nil? ? "" : episode[declaration].to_s} %>
+              <%= form.label declaration %>
+              <%= field_help_text t(".help.#{declaration}") %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

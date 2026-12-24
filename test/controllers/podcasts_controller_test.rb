@@ -66,6 +66,51 @@ class PodcastsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "has its content declarations on a card with explicit" do
+    get edit_podcast_url(podcast)
+
+    assert_select ".card", text: /Content Declarations/ do
+      assert_select "select", count: 4
+      assert_select "select[name='podcast[explicit]']"
+      assert_select "select[name='podcast[ai_content]'] option[selected]", text: "Not declared"
+      assert_select "label", text: "Made for Kids"
+      assert_select "label", text: "Paid Promotion"
+    end
+  end
+
+  test "declares ai-generated content, until it is cleared again" do
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[ai_content]'] option[selected][value='']", text: "Not declared"
+
+    Podcast.stub_any_instance(:copy_media, true) do
+      patch podcast_url(podcast), params: {podcast: {ai_content: "true"}}
+      assert_equal true, podcast.reload.ai_content
+
+      get edit_podcast_url(podcast)
+      assert_select "select[name='podcast[ai_content]'] option[selected][value='true']", text: "Yes"
+
+      patch podcast_url(podcast), params: {podcast: {ai_content: ""}}
+      assert_nil podcast.reload.ai_content
+    end
+  end
+
+  test "declares made for kids and paid promotion" do
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[made_for_kids]'] option[selected][value='']", text: "Not declared"
+    assert_select "select[name='podcast[paid_product_placement]'] option[selected][value='']", text: "Not declared"
+
+    Podcast.stub_any_instance(:copy_media, true) do
+      patch podcast_url(podcast), params: {podcast: {made_for_kids: "false", paid_product_placement: "true"}}
+    end
+
+    assert_equal false, podcast.reload.made_for_kids
+    assert_equal true, podcast.paid_product_placement
+
+    get edit_podcast_url(podcast)
+    assert_select "select[name='podcast[made_for_kids]'] option[selected][value='false']", text: "No"
+    assert_select "select[name='podcast[paid_product_placement]'] option[selected][value='true']", text: "Yes"
+  end
+
   test "authorizes updating podcasts" do
     podcast.update(prx_account_uri: "/api/v1/accounts/456")
     patch podcast_url(podcast), params: {podcast: params}

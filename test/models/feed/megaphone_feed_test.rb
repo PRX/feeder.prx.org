@@ -29,6 +29,25 @@ describe Feeds::MegaphoneFeed do
     refute status.uploaded?
   end
 
+  it "builds the Megaphone publisher with the heartbeat" do
+    publisher = Minitest::Mock.new
+    publisher.expect(:publish!, :published)
+    heartbeat_lambda = -> {}
+    build = ->(feed, heartbeat:) {
+      assert_equal megaphone_feed, feed
+      assert_same heartbeat_lambda, heartbeat
+      publisher
+    }
+
+    megaphone_feed.stub(:publish_integration?, true) do
+      Megaphone::Publisher.stub(:new, build) do
+        assert_equal :published, megaphone_feed.publish_integration!(:megaphone, heartbeat: heartbeat_lambda)
+      end
+    end
+
+    publisher.verify
+  end
+
   describe "#advertising_tag_options" do
     let(:tags_url) { "https://cms.megaphone.fm/api/organizations/this-is-an-organization-id/tags" }
     # in practice, labels and values seem to match, but for testing, easier if they don't

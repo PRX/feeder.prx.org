@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_18_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "uuid-ossp"
@@ -40,8 +40,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.string "staged_alternate_asset_id"
     t.integer "status", null: false
     t.datetime "updated_at", null: false
-    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
     t.index ["apple_show_id", "feeder_guid"], name: "idx_apple_hls_alternate_assets_unique_key", unique: true
+    t.index ["episode_id"], name: "index_apple_hls_alternate_assets_on_episode_id"
   end
 
   create_table "apple_hls_configs", force: :cascade do |t|
@@ -147,7 +147,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.datetime "updated_at", null: false
   end
 
+  create_table "episode_preview_images", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.datetime "deleted_at"
+    t.bigint "episode_id", null: false
+    t.string "format"
+    t.string "guid"
+    t.integer "height"
+    t.string "original_url"
+    t.datetime "replaced_at"
+    t.integer "size"
+    t.integer "status"
+    t.datetime "updated_at", null: false
+    t.string "url"
+    t.integer "width"
+    t.index ["episode_id"], name: "index_episode_preview_images_on_episode_id"
+    t.index ["guid"], name: "index_episode_preview_images_on_guid", unique: true
+  end
+
   create_table "episodes", id: :serial, force: :cascade do |t|
+    t.boolean "ai_content"
     t.string "audio_version"
     t.string "author_email"
     t.string "author_name"
@@ -172,9 +191,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.string "itunes_type", default: "full"
     t.string "keyword_xid"
     t.integer "lock_version", default: 0, null: false
+    t.boolean "made_for_kids"
     t.integer "medium"
     t.string "original_guid"
     t.text "overrides"
+    t.boolean "paid_product_placement"
     t.integer "podcast_id"
     t.integer "position"
     t.text "production_notes"
@@ -291,10 +312,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.bigint "source_size"
     t.string "source_url"
     t.boolean "uploaded", default: false
+    t.string "youtube_channel_id"
     t.index ["apple_show_id"], name: "index_integrations_episode_delivery_statuses_on_apple_show_id"
     t.index ["episode_id", "created_at"], name: "index_apple_episode_delivery_statuses_on_episode_id_created_at", include: ["delivered", "id"]
     t.index ["episode_id"], name: "index_integrations_episode_delivery_statuses_on_episode_id"
     t.check_constraint "integration IS DISTINCT FROM 0 OR apple_show_id IS NOT NULL", name: "apple_delivery_statuses_require_show"
+    t.check_constraint "integration IS DISTINCT FROM 2 OR youtube_channel_id IS NOT NULL", name: "youtube_delivery_statuses_require_channel"
   end
 
   create_table "itunes_categories", id: :serial, force: :cascade do |t|
@@ -348,7 +371,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.decimal "duration"
     t.integer "episode_id"
     t.string "expression"
-    t.integer "file_size"
+    t.bigint "file_size"
     t.integer "frame_rate"
     t.string "guid"
     t.integer "height"
@@ -423,6 +446,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
   end
 
   create_table "podcasts", id: :serial, force: :cascade do |t|
+    t.boolean "ai_content"
     t.bigint "apple_key_id"
     t.string "author_email"
     t.string "author_name"
@@ -441,11 +465,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.string "link"
     t.integer "lock_version", default: 0, null: false
     t.datetime "locked_until", precision: nil
+    t.boolean "made_for_kids"
     t.string "managing_editor_email"
     t.string "managing_editor_name"
     t.integer "max_episodes"
     t.string "owner_email"
     t.string "owner_name"
+    t.boolean "paid_product_placement"
     t.string "path"
     t.string "payment_pointer"
     t.string "prx_account_uri"
@@ -482,6 +508,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
 
   create_table "publishing_queue_items", force: :cascade do |t|
     t.datetime "created_at", null: false
+    t.datetime "heartbeat_at"
     t.string "job_id"
     t.integer "last_pipeline_state"
     t.bigint "podcast_id", null: false
@@ -628,12 +655,96 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
     t.index ["guid"], name: "index_transcripts_on_guid", unique: true
   end
 
+  create_table "youtube_channel_feed_bindings", force: :cascade do |t|
+    t.string "channel_id", null: false
+    t.datetime "created_at", null: false
+    t.bigint "credential_id", null: false
+    t.bigint "feed_id", null: false
+    t.string "playlist_id"
+    t.string "playlist_title"
+    t.datetime "updated_at", null: false
+    t.index ["credential_id"], name: "index_youtube_channel_feed_bindings_on_credential_id"
+    t.index ["feed_id"], name: "index_youtube_channel_feed_bindings_on_feed_id", unique: true
+  end
+
+  create_table "youtube_configs", force: :cascade do |t|
+    t.string "category_id"
+    t.datetime "created_at", null: false
+    t.bigint "feed_id", null: false
+    t.boolean "notify_subscribers", default: true, null: false
+    t.string "on_media_change", default: "flag", null: false
+    t.string "on_unpublish"
+    t.string "privacy_status"
+    t.datetime "publish_after"
+    t.boolean "publish_enabled", default: false, null: false
+    t.datetime "updated_at", null: false
+    t.index ["feed_id"], name: "index_youtube_configs_on_feed_id", unique: true
+  end
+
+  create_table "youtube_credentials", force: :cascade do |t|
+    t.text "access_token"
+    t.datetime "access_token_expires_at"
+    t.bigint "account_id", null: false
+    t.string "channel_id", null: false
+    t.string "channel_title"
+    t.bigint "connected_by_user_id"
+    t.datetime "created_at", null: false
+    t.string "long_uploads_status"
+    t.text "refresh_token"
+    t.string "scopes"
+    t.integer "status", default: 0, null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "channel_id"], name: "index_youtube_credentials_on_account_id_and_channel_id", unique: true
+  end
+
+  create_table "youtube_episode_configs", force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.text "description"
+    t.bigint "episode_id", null: false
+    t.datetime "updated_at", null: false
+    t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
+  end
+
+  create_table "youtube_videos", force: :cascade do |t|
+    t.datetime "archived_at"
+    t.bigint "bytes_uploaded", default: 0, null: false
+    t.string "channel_id", null: false
+    t.datetime "created_at", null: false
+    t.bigint "credential_id"
+    t.bigint "episode_id", null: false
+    t.integer "error_count", default: 0, null: false
+    t.string "failure_reason"
+    t.bigint "feed_id"
+    t.datetime "heartbeat_at"
+    t.string "job_id"
+    t.text "last_error"
+    t.string "metadata_digest"
+    t.string "playlist_item_id"
+    t.datetime "published_at"
+    t.datetime "retry_after"
+    t.string "source_kind", default: "original", null: false
+    t.jsonb "source_segmentation"
+    t.datetime "superseded_at"
+    t.string "thumbnail_digest"
+    t.text "thumbnail_error"
+    t.datetime "updated_at", null: false
+    t.text "upload_session_uri"
+    t.datetime "uploaded_at"
+    t.string "video_id"
+    t.index ["credential_id"], name: "index_youtube_videos_on_credential_id"
+    t.index ["episode_id", "channel_id"], name: "index_youtube_videos_on_current_episode_channel", unique: true, where: "(superseded_at IS NULL)"
+    t.index ["episode_id"], name: "index_youtube_videos_on_episode_id"
+    t.index ["feed_id"], name: "index_youtube_videos_on_feed_id"
+    t.index ["video_id"], name: "index_youtube_videos_on_video_id"
+  end
+
   add_foreign_key "apple_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_configs", "feeds"
   add_foreign_key "apple_hls_alternate_assets", "episodes"
   add_foreign_key "apple_hls_configs", "apple_show_feed_bindings", column: "show_feed_binding_id"
   add_foreign_key "apple_show_feed_bindings", "feeds"
   add_foreign_key "episode_imports", "podcast_imports"
+  add_foreign_key "episode_preview_images", "episodes"
   add_foreign_key "feed_images", "feeds"
   add_foreign_key "feed_tokens", "feeds"
   add_foreign_key "feeds", "podcasts"
@@ -649,4 +760,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_174217) do
   add_foreign_key "publishing_queue_items", "podcasts"
   add_foreign_key "stream_recordings", "podcasts"
   add_foreign_key "stream_resources", "stream_recordings"
+  add_foreign_key "youtube_channel_feed_bindings", "feeds"
+  add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
+  add_foreign_key "youtube_configs", "feeds"
+  add_foreign_key "youtube_episode_configs", "episodes"
+  add_foreign_key "youtube_videos", "episodes"
+  add_foreign_key "youtube_videos", "feeds", on_delete: :nullify
+  add_foreign_key "youtube_videos", "youtube_credentials", column: "credential_id", on_delete: :nullify
 end

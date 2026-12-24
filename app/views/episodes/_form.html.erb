@@ -13,6 +13,11 @@
         <div class="col-12 mb-4">
           <%= render "form_image", episode: episode, form: form %>
         </div>
+        <% if episode.video_media? %>
+          <div class="col-12 mb-4">
+            <%= render "form_preview_image", episode: episode, form: form %>
+          </div>
+        <% end %>
         <div class="col-12 mb-4">
           <%= render "people/form_people", form: form %>
           <%= render "locations/form_locations", form: form %>

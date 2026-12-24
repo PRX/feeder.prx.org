@@ -1,20 +1,23 @@
-<div class="col mb-4" data-morph="false">
-  <div class="form-floating">
-    <%= form.text_field :caption %>
-    <%= form.label :caption %>
+<%# not every image has a caption, credit and alt text of its own %>
+<% if form.object.has_attribute?(:caption) %>
+  <div class="col mb-4" data-morph="false">
+    <div class="form-floating">
+      <%= form.text_field :caption %>
+      <%= form.label :caption %>
+    </div>
   </div>
-</div>
 
-<div class="col mb-4" data-morph="false">
-  <div class="form-floating">
-    <%= form.text_field :credit %>
-    <%= form.label :credit %>
+  <div class="col mb-4" data-morph="false">
+    <div class="form-floating">
+      <%= form.text_field :credit %>
+      <%= form.label :credit %>
+    </div>
   </div>
-</div>
 
-<div class="col mb-2" data-morph="false">
-  <div class="form-floating">
-    <%= form.text_field :alt_text %>
-    <%= form.label :alt_text %>
+  <div class="col mb-2" data-morph="false">
+    <div class="form-floating">
+      <%= form.text_field :alt_text %>
+      <%= form.label :alt_text %>
+    </div>
   </div>
-</div>
+<% end %>

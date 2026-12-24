@@ -302,6 +302,15 @@ en:
             hls_enabled:
               requires_connection: HLS video requires an Apple show connection
               eligibility_unavailable: Could not check Apple video eligibility for this show
+        youtube/feed_settings:
+          attributes:
+            base:
+              not_enabled: YouTube publishing is not available for this podcast
+            credential_id:
+              unavailable: is not a channel connected to this podcast's account
+            playlist_id:
+              not_found: is not a playlist of this channel
+              lookup_failed: could not be checked with YouTube. Please try again
   activerecord:
     errors:
       messages:
@@ -350,6 +359,37 @@ en:
             url:
               not_audio: Not an audio stream
               unreachable: Unreachable stream url
+        youtube/credential:
+          attributes:
+            base:
+              revoke_failed: Unable to revoke access with Google. Please try again.
+              in_use: Disconnect this channel from its feeds before removing it.
+        youtube/channel_feed_binding:
+          attributes:
+            feed:
+              not_connectable: can't publish to YouTube
+            credential:
+              wrong_account: belongs to a different account
+              channel_taken: is already used by %{label}. A podcast can publish to a channel from one feed
+        youtube/config:
+          attributes:
+            privacy_status:
+              blank: must be chosen before publishing
+            on_unpublish:
+              blank: must be chosen before publishing
+        episode_preview_image:
+          attributes:
+            format:
+              inclusion: must be a jpeg or png
+            width:
+              greater_than_or_equal_to: must be at least %{count} pixels
+            size:
+              less_than_or_equal_to: must be under 50 megabytes
+        youtube/episode_config:
+          attributes:
+            description:
+              too_long: Too long - use 5,000 characters or fewer
+              forbidden_characters: Can't contain < or >
   # form/model helpers
   helpers:
     application:
@@ -367,6 +407,17 @@ en:
       megaphone/config:
         publish_enabled: Enable publishing to Megaphone
         sync_blocks_rss: Episodes must publish to Megaphone before the public feed
+      youtube/feed_settings:
+        credential_id: YouTube Channel
+        playlist_id: Playlist
+        category_id: Category
+        privacy_status: Video Privacy
+        on_unpublish: When an Episode Leaves the Feed
+        on_media_change: When an Episode's Video is Replaced
+        notify_subscribers: Notify channel subscribers of new videos
+        publish_enabled: Enable publishing to YouTube
+      youtube/episode_config:
+        description: Plain Text Description
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -392,8 +443,13 @@ en:
         enclosure_url: Media URL
         episode_number: Episode Number
         explicit_option: Explicit
+        ai_content: "AI Disclosure: AI-generated content"
+        made_for_kids: Made for Kids
+        paid_product_placement: Paid Promotion
+        declarations:
+          inherit: "%{podcast_value} (Inherited)"
         explicit_options:
-          inherit: Inherit
+          inherit: "%{podcast_value} (Inherited)"
           false: Clean
           true: Explicit
         item_guid: GUID
@@ -413,6 +469,23 @@ en:
           pending: Pending
           processing: Processing
           staged: Staged
+        youtube_statuses:
+          archived: Archived
+          disconnected: Disconnected
+          failed: Failed
+          incomplete: Incomplete
+          missing: Missing
+          not_publishable: Not Included
+          not_published: Not Published
+          outdated: Outdated
+          pending: Pending
+          processing: Processing
+          published: Published
+          ready: Ready
+          rejected: Rejected
+          too_long: Too Long
+          uploading: Uploading
+          waiting_for_quota: Waiting for Quota
         media_statuses:
           complete: Complete
           draft: Draft
@@ -561,6 +634,13 @@ en:
         explicits:
           false: Clean
           true: Explicit
+        ai_content: "AI Disclosure: AI-generated content"
+        made_for_kids: Made for Kids
+        paid_product_placement: Paid Promotion
+        declarations:
+          undeclared: Not declared
+          false: "No"
+          true: "Yes"
         id: ID
         language: Language
         link: Homepage URL
@@ -762,7 +842,39 @@ en:
       unpublish: Unpublish
       apple_status: Apple Status
       apple_hls_status: Apple HLS Video
+      youtube_status: YouTube
       last_updated: Last Updated
+    youtube_statuses:
+      view: View on YouTube
+      replace: Replace on YouTube
+      replace_confirm: Upload the episode's current video to YouTube as a new video? The old video is made private once the new one is published.
+      retry: Upload Again
+      retry_confirm: Upload the episode's video to YouTube again?
+      replacing_html: The %{link} stays up until this one is published.
+      replaced_video: video it replaces
+      privacy: "Privacy:"
+      privacies:
+        public: Public
+        unlisted: Unlisted
+        private: Private
+      ad_breaks: "Ad breaks to place in YouTube Studio:"
+      removed_sections: "Sections marked for removal are still in this video:"
+      to_the_end: end
+      details_problem: "Not updated on YouTube: %{problem}."
+      fix_description: Write a plain text description
+      thumbnail_error: "Thumbnail not set: %{error}"
+      failed_reason: YouTube could not process the video (%{reason}).
+      rejected_reason: YouTube rejected the video (%{reason}).
+      hints:
+        archived: Private on YouTube, because the episode is not in this feed.
+        disconnected: The YouTube channel needs reconnecting.
+        incomplete: The episode's video file is not ready.
+        missing: This video is no longer on YouTube.
+        not_publishable: Released before YouTube publishing was turned on for this feed.
+        outdated: The episode's video file has changed since this was uploaded.
+        private_on_youtube: This video was made private on YouTube.
+        ready: Uploaded, and private until the episode is released.
+        waiting_for_quota: Today's YouTube quota is used up. It resets at midnight Pacific time.
     form_tags:
       title: Categories
       help:
@@ -802,6 +914,16 @@ en:
       title: "%{title} - Edit"
     new:
       title: "%{title} - New Episode"
+    form_declarations:
+      title: Content Declarations
+      help:
+        ai_content: Declare whether this episode uses AI-generated content, in whole or in part, such as narration, voices or music. The answer goes in your feeds as a <code>podcast:txt</code> tag for this episode. Where its video is published to YouTube, it is also disclosed there as altered or synthetic content.
+        made_for_kids: Declare whether this episode is made for kids. Where its video is published to YouTube, it is declared there, which YouTube requires for every video.
+        paid_product_placement: Declare whether this episode contains paid promotion, such as product placement, sponsorships or endorsements. Where its video is published to YouTube, it is declared there.
+    form_youtube_description:
+      title: Plain Text Description
+      help:
+        description: The description of this episode's video on YouTube, which can't show HTML. It starts as the description above with its lists and links written out, and follows it until you change it here. Up to 5,000 characters, without &lt; or &gt;.
     missing_drafts:
       message: The more drafts you add, the better we can support your podcast. Please add <a href="%{href}">all of your known upcoming episodes</a> to the Production Calendar.
       okay: Okay
@@ -821,6 +943,10 @@ en:
       last_28: Last 28 Days
       alltime: All-Time
       episode: Episode Performance
+  episode_youtube_statuses:
+    update:
+      notice: The video is being uploaded to YouTube.
+      alert: That video can't be uploaded to YouTube right now.
   episode_media:
     enclosure_override:
       enclosure_override_prefix_hint: Enable to add the feed's enclosure prefix to the enclosure override url.
@@ -828,6 +954,7 @@ en:
       title: Enclosure Override
     form:
       confirm: Discard unsaved changes?
+      youtube_upload: This episode is in a feed that publishes to YouTube, where its video is uploaded when it is released.
     form_main:
       help:
         medium: Enter the file format for this episode.
@@ -923,6 +1050,7 @@ en:
       <<: *player_form
     show:
       title: Embeddable Player
+      error: Unable to save
   episode_transcripts:
     transcript_labels: &transcript_labels
       title: Transcript
@@ -1010,6 +1138,40 @@ en:
         publish_enabled: Enable publishing this feed's episodes to Apple Podcasts Connect.
         sync_blocks_rss: Require Apple publishing to succeed before public RSS publishing continues.
         hls_enabled: Deliver this feed's HLS video to Apple Podcasts. Turning this off stops Feeder managing the video and leaves video already on Apple in place.
+    form_youtube_settings:
+      title: YouTube Settings
+      status: YouTube Status
+      publishing: Publishing
+      paused: Paused
+      not_connected: Not connected
+      needs_reconnecting: Needs reconnecting
+      no_channels_html: No YouTube channels are connected to this podcast's account. Connect one on the <a href="%{href}">Integrations</a> tab.
+      revoked_html: This channel needs reconnecting on the <a href="%{href}">Integrations</a> tab. Nothing is published to it until then.
+      lookup_failed: Failed to load playlists and categories from YouTube.
+      declarations_hint: Each video is declared as made for kids, containing paid promotion, or with altered or synthetic content from the content declarations of the podcast and its episodes.
+      channels:
+        revoked: "%{title} (needs reconnecting)"
+      playlists:
+        podcast: "%{title} (podcast)"
+      privacy_status:
+        public: Public
+        unlisted: Unlisted
+        private: Private
+      on_unpublish:
+        make_private: Make its video private
+        leave: Leave its video as it is
+      on_media_change:
+        flag: Mark the YouTube video as outdated
+        replace: Upload the new video and make the old one private
+      help:
+        credential_id: The YouTube channel this feed's video episodes are published to. Channels are connected on the podcast's Integrations tab.
+        playlist_id: Optionally add each video to one of the channel's playlists.
+        category_id: Optionally set the YouTube category of each video.
+        privacy_status: Who can see a video on YouTube once its episode is released. Until then it is uploaded as private.
+        on_unpublish: What happens to a video on YouTube when its episode is unpublished, deleted or removed from this feed.
+        on_media_change: YouTube can't replace the file of a video, so new media means a new video with a new link. Choose whether that happens automatically.
+        notify_subscribers: Let YouTube notify the channel's subscribers about each new video.
+        publish_enabled: Upload this feed's video episodes to YouTube. Only episodes released after this is turned on are published.
     form_audio_format:
       title: Audio Format
       help:
@@ -1141,6 +1303,7 @@ en:
       processing: There was a problem processing your image
     help:
       episode_image: Provide an image for your episode, if desired. Image dimensions must be square.
+      episode_preview_image: Provide an image to show for this episode's video before it plays, if desired. It must be a JPEG or PNG at least 640 pixels wide, in the same aspect ratio as the video. It goes in your feeds as the video's poster, and on YouTube it is the video's thumbnail, where 16:9 is recommended. Without one YouTube uses a frame of the video, and deleting one here leaves it in place on YouTube.
       feed_image: Optionally provide an alternate image to use for smaller display purposes.
       itunes_image: This image will be used as the cover image for this series. Image dimensions must be square.
     label:
@@ -1159,6 +1322,7 @@ en:
       still_processing: *still_processing
     title:
       episode_image: Cover Image
+      episode_preview_image: Preview Image
       feed_image: Thumbnail Image
       itunes_image: Cover Image
   imports:
@@ -1367,6 +1531,13 @@ en:
         link: If you have a homepage for your podcast, enter it here. If not, we'll auto generate one for you.
         public_url_html: The public url for your feed. To make changes to this, you should <a href="%{url}">edit your default feed</a>.
       title: Distribution
+    form_declarations:
+      title: Content Declarations
+      help:
+        ai_content: Declare whether this podcast uses AI-generated content, in whole or in part, such as narration, voices or music. The answer goes in your feeds as a <code>podcast:txt</code> tag, and each episode can give its own. Videos published to YouTube are disclosed there as altered or synthetic content. Until you declare one way or the other, nothing is said.
+        explicit: In accordance with <a href="https://help.apple.com/itc/podcasts_connect/#/itc1723472cb" target="_blank">the requirements for Apple Podcasts podcast content</a>, do any of your podcast episodes contain explicit material?
+        made_for_kids: Declare whether this podcast is made for kids. Each episode can give its own answer. Videos published to YouTube are declared there, which YouTube requires for every video. Until you declare one way or the other, YouTube is told they are not.
+        paid_product_placement: Declare whether this podcast contains paid promotion, such as product placement, sponsorships or endorsements. Each episode can give its own answer. Videos published to YouTube are declared there. Until you declare one way or the other, YouTube is told they do not.
     form_main:
       confirm:
         complete: Are you sure this podcast is complete? Apps will assume this show is over, and won't look for new episodes.
@@ -1377,7 +1548,6 @@ en:
         complete: Checking the box indicates that the podcast is complete and you will not post any more episodes in the future.
         copyright: Copyright notice for content in the podcast.
         description: A full description of this podcast.
-        explicit: In accordance with <a href="https://help.apple.com/itc/podcasts_connect/#/itc1723472cb" target="_blank">the requirements for Apple Podcasts podcast content</a>, do any of your podcast episodes contain explicit material?
         itunes_category: Select the <a href="https://help.apple.com/itc/podcasts_connect/#/itc9267a2f12" target="_blank">Apple Podcasts category and subcategory</a>, if applicable, that best describe this podcast.
         language: Select which language your podcast is in.
         managing_editor_email: Specify an e-mail address for the editor of the content of the feed for contact questions.
@@ -1516,6 +1686,21 @@ en:
       required: cannot be removed while this podcast has connected Apple shows
       inaccessible: "cannot access the connected Apple shows: %{show_ids}"
       verification_failed: could not be verified with Apple Podcasts Connect
+    youtube_credentials:
+      title: YouTube Channels
+      description: Channels belong to PRX account %{account_name} (%{account_id}) and are available to every podcast in that account.
+      empty: No YouTube channels are connected to this account yet.
+      connect: Connect a YouTube Channel
+      reconnect: Reconnect
+      revoked: Needs reconnecting
+      revoked_help: Google no longer accepts this connection. Reconnect the channel to keep publishing to it.
+      long_uploads:
+        eligible_html: This channel can only upload videos up to 15 minutes long. Verify it at <a href="https://www.youtube.com/verify" target="_blank" rel="noopener">youtube.com/verify</a>, then reconnect it.
+        disallowed: This channel can only upload videos up to 15 minutes long.
+      remove: Remove
+      remove_confirm: Remove this YouTube channel from the PRX account? Access to it will be revoked with Google.
+      used_by: "Used by:"
+      terms_html: This uses YouTube API Services. By connecting a channel you agree to the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a>, and the <a href="http://www.google.com/policies/privacy" target="_blank" rel="noopener">Google Privacy Policy</a> applies. You can revoke access at any time by removing the channel here, or from your <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener">Google security settings</a>.
   apple_keys:
     create:
       notice: Apple credential uploaded
@@ -1523,6 +1708,41 @@ en:
     destroy:
       notice: Apple credential removed
       error: Unable to remove Apple credential
+  youtube_credentials:
+    destroy:
+      notice: YouTube channel removed
+      error: Unable to remove YouTube channel
+  youtube:
+    # the wording and placement are set by the YouTube API Services Terms of Service, 9.1
+    upload_notice_html: By clicking 'upload,' you certify that the content you are uploading complies with the YouTube Terms of Service (including the YouTube Community Guidelines) at <a href="%{url}" target="_blank" rel="noopener">%{url}</a>. Please be sure not to violate others' copyright or privacy rights.
+    metadata:
+      problems:
+        title_blank: the episode has no title
+        title_too_long: the title is longer than YouTube's 100 characters
+        description_too_long: the description is longer than YouTube's 5,000 characters
+        forbidden_characters: "the title or description has a < or >, which YouTube does not accept"
+    thumbnails:
+      errors:
+        forbidden: YouTube would not set a thumbnail on this channel. Custom thumbnails may need the channel to be verified with YouTube.
+        invalid_image: YouTube could not use this image as a thumbnail.
+        missing: The image file could not be found.
+        too_large: This image is too large to be a YouTube thumbnail.
+    videos:
+      errors:
+        revoked: The YouTube channel needs reconnecting.
+        session_expired: YouTube ended the upload, so it is starting again.
+        source_missing: The video file could not be found.
+        too_long: This channel can only upload videos up to 15 minutes long. Verify the channel with YouTube to upload longer ones.
+  youtube_oauth_callbacks:
+    show:
+      notice: "Connected YouTube channel %{channel}"
+      denied: The YouTube channel was not connected, because access was not granted.
+      invalid_state: That YouTube connection request is no longer valid. Please try connecting again.
+      errors:
+        exchange_failed: Unable to finish connecting with Google. Please try again.
+        missing_scope: The YouTube channel was not connected, because permission to manage its videos was not granted.
+        no_channel: That Google account does not have a YouTube channel.
+        channel_lookup_failed: Unable to read the YouTube channel. Please try again.
   podcast_clips:
     attach:
       alert: Something went horribly wrong

@@ -1,5 +1,6 @@
 require "active_support/concern"
 require "loofah"
+require "html_to_plain_text"
 require "i18n"
 
 module TextSanitizer
@@ -27,6 +28,17 @@ module TextSanitizer
     text = add_newlines_to_tags(text)
     text = Loofah.fragment(text).scrub!(:prune).text(encode_special_chars: false)
     clean_whitespace(text)
+  end
+
+  # Plain text for where html can't go. Lists and breaks are kept, and each
+  # link's address is written out, as "text (url)"
+  def sanitize_text_with_links(text)
+    return nil if text.blank?
+    HtmlToPlainText.plain_text(text)
+      .gsub(/(\(\S+\)) (?=[,.;:!?)])/, '\1') # no gap between an address and what follows it
+      .gsub(/\((?:mailto|tel):/, "(")
+      .gsub(/\n{3,}/, "\n\n")
+      .strip
   end
 
   def sanitize_categories(kws, strict)

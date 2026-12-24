@@ -32,7 +32,7 @@
   </div>
 </div>
 
-<div class="col-6 mb-4">
+<div class="col-12 mb-4">
   <div class="form-floating">
     <% data = {confirm_field_target: "field", confirm_with: t(".confirm.owner")} %>
     <%= form.select :prx_account_uri, podcast_account_name_options(podcast), {}, data: podcast.persisted? ? data : {} %>
@@ -40,13 +40,7 @@
   </div>
 </div>
 
-<div class="col-6 mb-4">
-  <div class="form-floating input-group">
-    <%= form.select :explicit, podcast_explicit_options %>
-    <%= form.label :explicit, required: true %>
-    <%= field_help_text t(".help.explicit") %>
-  </div>
-</div>
+<%= render "form_declarations", podcast: podcast, form: form %>
 
 <%= form.fields_for :default_feed do |fields| %>
   <div class="container" data-controller="nested-select" data-nested-select-opts-value="<%= fields.object.itunes_category_map.to_json %>">

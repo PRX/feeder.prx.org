@@ -1,0 +1,23 @@
+<% if lookup_failed %>
+  <div class="alert alert-danger lh-sm" role="alert"><%= t("feeds.form_youtube_settings.lookup_failed") %></div>
+<% end %>
+
+<%# Keep the submitted selections while the disabled placeholders load. %>
+<% if loading %>
+  <%= youtube.hidden_field :playlist_id, id: nil %>
+  <%= youtube.hidden_field :category_id, id: nil %>
+<% end %>
+
+<div class="form-floating input-group mb-3">
+  <%= youtube.select :playlist_id, youtube_playlist_options(settings, playlists), {include_blank: true},
+        disabled: loading || !policy(feed).update? %>
+  <%= youtube.label :playlist_id %>
+  <%= field_help_text t("feeds.form_youtube_settings.help.playlist_id") %>
+</div>
+
+<div class="form-floating input-group mb-3">
+  <%= youtube.select :category_id, youtube_category_options(settings, categories), {include_blank: true},
+        disabled: loading || !policy(feed).update? %>
+  <%= youtube.label :category_id %>
+  <%= field_help_text t("feeds.form_youtube_settings.help.category_id") %>
+</div>
