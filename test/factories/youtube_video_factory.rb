@@ -4,7 +4,6 @@ FactoryBot.define do
     feed { episode.podcast.default_feed }
     credential { association(:youtube_credential, account_id: episode.podcast.account_id) }
     channel_id { credential.channel_id }
-    source_segmentation { episode.uncut&.segmentation }
 
     # Where a video stands is kept on its episode's delivery status and sync
     # log, which are written to match. A replaced video has neither.

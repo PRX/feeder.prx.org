@@ -722,8 +722,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000003) do
     t.string "playlist_item_id"
     t.datetime "published_at"
     t.datetime "retry_after"
-    t.string "source_kind", default: "original", null: false
-    t.jsonb "source_segmentation"
     t.datetime "superseded_at"
     t.string "thumbnail_digest"
     t.text "thumbnail_error"

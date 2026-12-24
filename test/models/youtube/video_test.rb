@@ -22,8 +22,6 @@ describe Youtube::Video do
       assert_equal credential, video.credential
       assert_equal feed, video.feed
       assert_equal episode.uncut, video.source
-      assert_equal "original", video.source_kind
-      assert_equal [[1.23, 4.56]], video.source_segmentation
       assert_equal video, episode.youtube_video("UC1")
     end
 

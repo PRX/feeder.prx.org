@@ -42,8 +42,7 @@ module Youtube
           episode: episode,
           feed: feed,
           credential: binding.credential,
-          channel_id: binding.channel_id,
-          source_segmentation: episode.youtube_source&.segmentation
+          channel_id: binding.channel_id
         )
         video.youtube_episode.mark_for_upload!
         video
