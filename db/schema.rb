@@ -196,6 +196,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000003) do
     t.string "original_guid"
     t.text "overrides"
     t.boolean "paid_product_placement"
+    t.text "plain_text_description"
     t.integer "podcast_id"
     t.integer "position"
     t.text "production_notes"
@@ -697,14 +698,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000003) do
     t.index ["account_id", "channel_id"], name: "index_youtube_credentials_on_account_id_and_channel_id", unique: true
   end
 
-  create_table "youtube_episode_configs", force: :cascade do |t|
-    t.datetime "created_at", null: false
-    t.text "description"
-    t.bigint "episode_id", null: false
-    t.datetime "updated_at", null: false
-    t.index ["episode_id"], name: "index_youtube_episode_configs_on_episode_id", unique: true
-  end
-
   create_table "youtube_videos", force: :cascade do |t|
     t.datetime "archived_at"
     t.bigint "bytes_uploaded", default: 0, null: false
@@ -761,7 +754,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_18_000003) do
   add_foreign_key "youtube_channel_feed_bindings", "feeds"
   add_foreign_key "youtube_channel_feed_bindings", "youtube_credentials", column: "credential_id"
   add_foreign_key "youtube_configs", "feeds"
-  add_foreign_key "youtube_episode_configs", "episodes"
   add_foreign_key "youtube_videos", "episodes"
   add_foreign_key "youtube_videos", "feeds", on_delete: :nullify
   add_foreign_key "youtube_videos", "youtube_credentials", column: "credential_id", on_delete: :nullify

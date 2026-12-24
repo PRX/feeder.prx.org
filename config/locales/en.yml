@@ -319,6 +319,9 @@ en:
       models:
         episode:
           attributes:
+            plain_text_description:
+              too_long: Too long - use 5,000 characters or fewer
+              forbidden_characters: Can't contain < or >
             segment_count:
               greater_than: Can't be negative
               less_than_or_equal_to: Enter a number less than %{count}
@@ -385,11 +388,6 @@ en:
               greater_than_or_equal_to: must be at least %{count} pixels
             size:
               less_than_or_equal_to: must be under 50 megabytes
-        youtube/episode_config:
-          attributes:
-            description:
-              too_long: Too long - use 5,000 characters or fewer
-              forbidden_characters: Can't contain < or >
   # form/model helpers
   helpers:
     application:
@@ -416,8 +414,6 @@ en:
         on_media_change: When an Episode's Video is Replaced
         notify_subscribers: Notify channel subscribers of new videos
         publish_enabled: Enable publishing to YouTube
-      youtube/episode_config:
-        description: Plain Text Description
       episode:
         ad_breaks: Ad Breaks
         author_email: Author Email
@@ -493,6 +489,7 @@ en:
           uncut: Audio - upload a single file and then segment
           video: Video - upload a single file and then segment
         original_guid: GUID
+        plain_text_description: Plain Text Description
         released_at: Dropdate
         released_at_date: Date
         released_at_time: Time

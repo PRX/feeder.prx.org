@@ -1,6 +1,6 @@
-<% config = episode_youtube_config(episode) %>
-<% refused = config.errors.include?(:description) || episode_youtube_episodes(episode).any?(&:description_refused?) %>
-<% expanded = config.description.present? || refused %>
+<% offered = episode.default_plain_text_description %>
+<% refused = episode.errors.include?(:plain_text_description) || episode_youtube_episodes(episode).any?(&:description_refused?) %>
+<% expanded = episode.plain_text_description.present? || refused %>
 
 <div class="col-12 mb-4" id="plain-text-description">
   <div class="card collapsible_card shadow border-0 mb-0">
@@ -15,17 +15,15 @@
 
     <div id="plain-text-description-card" class="collapse <%= "show" if expanded %>">
       <div class="card-body">
-        <%= form.fields_for :youtube_config, config, include_id: false do |fields| %>
-          <%# untouched, it shows the episode's own, which is not a change %>
-          <div class="form-floating input-group">
-            <%= fields.text_area :description, value: config.description.presence || config.default_description, class: "form-control form-control-autosize", data: {value_was: config.description_was.presence || config.default_description} %>
-            <%= fields.label :description %>
-            <%= field_help_text t(".help.description") %>
-          </div>
+        <%# untouched, it shows the episode's own, which is not a change %>
+        <div class="form-floating input-group">
+          <%= form.text_area :plain_text_description, value: episode.plain_text_description.presence || offered, class: "form-control form-control-autosize", data: {value_was: episode.plain_text_description_was.presence || offered} %>
+          <%= form.label :plain_text_description %>
+          <%= field_help_text t(".help.description") %>
+        </div>
 
-          <%# sent back, so what was only shown is not taken for something written %>
-          <%= fields.hidden_field :offered_description, value: config.default_description if config.description.blank? %>
-        <% end %>
+        <%# sent back, so what was only shown is not taken for something written %>
+        <%= form.hidden_field :offered_plain_text_description, value: offered if episode.plain_text_description.blank? %>
       </div>
     </div>
   </div>

@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 module Youtube
-  # What YouTube is told about an episode's video: what the episode's own
-  # YouTube config says, or else the episode's details and the feed's
-  # defaults. Nothing the user wrote is shortened or cleaned for them.
+  # What YouTube is told about an episode's video, from the episode's
+  # details and its feed's options. Nothing the user wrote is shortened or
+  # cleaned for them.
   class Metadata
     include TextSanitizer
 
@@ -15,13 +15,12 @@ module Youtube
     FORBIDDEN = /[<>]/
     EXCLUDED_TAGS = %w[adfree].freeze
 
-    attr_reader :episode, :feed, :config, :episode_config
+    attr_reader :episode, :feed, :config
 
     def initialize(episode, feed)
       @episode = episode
       @feed = feed
       @config = feed.youtube_config
-      @episode_config = episode.youtube_config
     end
 
     # A video has its episode's title
@@ -31,7 +30,7 @@ module Youtube
 
     # The plain text description written for the episode, or else its own as plain text
     def description
-      @description ||= episode_config&.description.presence || default_description
+      @description ||= episode.plain_text_description.presence || default_description
     end
 
     # YouTube takes plain text, so lists, breaks and links are written out.

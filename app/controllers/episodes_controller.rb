@@ -190,13 +190,13 @@ class EpisodesController < ApplicationController
       :url,
       :item_guid,
       :original_guid,
+      *plain_text_description_params,
       categories: [],
       feed_ids: [],
       images_attributes: %i[id original_url size alt_text caption credit _destroy _retry],
       persons_attributes: %i[id name role organization href _destroy],
       locations_attributes: %i[id name rel latitude longitude osm country _destroy],
-      **preview_image_params,
-      **youtube_params
+      **preview_image_params
     ).tap do |p|
       p[:released_at] = released_at_zone.parse(p[:released_at]) if p[:released_at].present?
     end)
@@ -209,11 +209,11 @@ class EpisodesController < ApplicationController
     {preview_images_attributes: %i[id original_url size _destroy _retry]}
   end
 
-  # only an episode with a video to publish has details of its own for YouTube
-  def youtube_params
-    return {} unless @episode && helpers.episode_youtube_settings?(@episode)
+  # only an episode with a video to publish to YouTube has one to write
+  def plain_text_description_params
+    return [] unless @episode && helpers.episode_youtube_settings?(@episode)
 
-    {youtube_config_attributes: %i[description offered_description]}
+    %i[plain_text_description offered_plain_text_description]
   end
 
   # released_at needs to be parsed in the selected zone

@@ -73,11 +73,9 @@ describe Youtube::Metadata do
     assert_equal %i[title_too_long forbidden_characters], meta.problems
   end
 
-  describe "with the episode's own youtube config" do
-    let(:episode_config) { episode.build_youtube_config }
-
+  describe "with the episode's own details" do
     it "sends the plain text description written for the episode" do
-      episode_config.description = "Watch this"
+      episode.plain_text_description = "Watch this"
 
       assert_equal "Watch this", meta.description
       assert_equal "Hello there", meta.default_description
@@ -85,7 +83,7 @@ describe Youtube::Metadata do
     end
 
     it "follows the episode where none was written" do
-      episode_config.description = " "
+      episode.plain_text_description = " "
 
       assert_equal "Hello there", meta.description
     end
@@ -95,7 +93,7 @@ describe Youtube::Metadata do
       assert_equal %i[forbidden_characters], meta.problems
       assert meta.description_problem?
 
-      episode_config.description = "1 is less than 2"
+      episode.plain_text_description = "1 is less than 2"
       fixed = Youtube::Metadata.new(episode, feed)
 
       assert_empty fixed.problems
@@ -128,7 +126,6 @@ describe Youtube::Metadata do
       assert_equal false, meta.made_for_kids
       assert_equal false, meta.paid_product_placement
       refute_respond_to config, :made_for_kids
-      refute_respond_to episode_config, :paid_product_placement
     end
 
     it "discloses altered or synthetic content where ai-generated content is declared" do
@@ -144,7 +141,6 @@ describe Youtube::Metadata do
       episode.ai_content = true
       assert meta.contains_synthetic_media
       refute_respond_to config, :contains_synthetic_media
-      refute_respond_to episode_config, :contains_synthetic_media
     end
 
     it "leaves notifying subscribers to the feed" do
@@ -153,7 +149,6 @@ describe Youtube::Metadata do
       config.notify_subscribers = false
 
       refute Youtube::Metadata.new(episode, feed).notify_subscribers
-      refute_respond_to episode_config, :notify_subscribers
     end
   end
 
@@ -197,7 +192,7 @@ describe Youtube::Metadata do
     it "changes with the episode's plain text description and its declarations" do
       digest = meta.digest
 
-      episode.build_youtube_config(description: "Watch this")
+      episode.plain_text_description = "Watch this"
       described = Youtube::Metadata.new(episode, feed).digest
       refute_equal digest, described
 
@@ -228,7 +223,7 @@ describe Youtube::Metadata do
 
     it "carries the episode's own details and declarations" do
       podcast.made_for_kids = true
-      episode.build_youtube_config(description: "Watch this")
+      episode.plain_text_description = "Watch this"
       episode.assign_attributes(made_for_kids: false, ai_content: true)
 
       body = meta.insert_body(privacy_status: "private")

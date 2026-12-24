@@ -98,11 +98,6 @@ module EpisodesHelper
     youtube_ui_enabled?(episode.podcast_id) && (episode.medium_video? || episode.medium_passthru?) && episode.youtube_feeds.any?
   end
 
-  # Those details, there to fill in when the episode has none yet
-  def episode_youtube_config(episode)
-    episode.youtube_config || episode.build_youtube_config
-  end
-
   def episode_integration_label(name, feed)
     "#{name} (#{feed.label})"
   end

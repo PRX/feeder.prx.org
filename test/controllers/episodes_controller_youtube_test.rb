@@ -7,7 +7,6 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   let(:episode) { create(:hls_video_episode, podcast: podcast, title: "The Title", description: "<p>Hello <b>there</b></p>", published_at: 1.day.ago) }
   let(:credential) { create(:youtube_credential, account_id: 123, channel_id: "UC1") }
   let(:config) { create(:youtube_config, feed: feed) }
-  let(:fields) { "episode[youtube_config_attributes]" }
 
   setup_current_user { build(:user, account_id: 123) }
 
@@ -19,24 +18,20 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   # what the form sends when nothing in it for YouTube was touched
   def details(overrides = {})
     {
-      description: "Hello there", offered_description: "Hello there"
+      plain_text_description: "Hello there", offered_plain_text_description: "Hello there"
     }.merge(overrides)
   end
 
   def save(attributes, own = {})
-    patch episode_url(episode), params: {episode: own.merge(youtube_config_attributes: attributes)}
+    patch episode_url(episode), params: {episode: own.merge(attributes)}
   end
 
   test "has the episode's details for youtube on its form" do
     get edit_episode_url(episode)
 
     assert_response :success
-    assert_select "textarea[name='#{fields}[description]']"
-    assert_select "[name='#{fields}[made_for_kids]']", count: 0
-    assert_select "[name='#{fields}[paid_product_placement]']", count: 0
-    assert_select "[name='#{fields}[contains_synthetic_media]']", count: 0
-    assert_select "[name='#{fields}[notify_subscribers]']", count: 0
-    assert_select "[name='#{fields}[id]']", count: 0
+    assert_select "textarea[name='episode[plain_text_description]']"
+    assert_select "[name^='episode[youtube']", count: 0
     assert_select "a[href='#{episode_path(episode)}/youtube']", count: 0
   end
 
@@ -45,21 +40,20 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
 
     assert_select "#plain-text-description .card-header", text: /Plain Text Description/
     assert_select "#plain-text-description-card.collapse:not(.show)" do
-      assert_select "textarea[name='#{fields}[description]'][data-value-was='Hello there']", text: /Hello there/
+      assert_select "textarea[name='episode[plain_text_description]'][data-value-was='Hello there']", text: /Hello there/
       assert_select "label", text: "Plain Text Description"
-      assert_select "input[type=hidden][name='#{fields}[offered_description]'][value='Hello there']"
+      assert_select "input[type=hidden][name='episode[offered_plain_text_description]'][value='Hello there']"
     end
-    assert_select "[name='#{fields}[title]']", count: 0
   end
 
   test "shows a plain text description that was written" do
-    episode.create_youtube_config!(description: "Watch this")
+    episode.update!(plain_text_description: "Watch this")
 
     get edit_episode_url(episode)
 
     assert_select "#plain-text-description-card.collapse.show" do
-      assert_select "textarea[name='#{fields}[description]']", text: /Watch this/
-      assert_select "input[name='#{fields}[offered_description]']", count: 0
+      assert_select "textarea[name='episode[plain_text_description]']", text: /Watch this/
+      assert_select "input[name='episode[offered_plain_text_description]']", count: 0
     end
   end
 
@@ -76,17 +70,17 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
   end
 
   test "saves what was written for youtube" do
-    save(details(description: "Watch\r\nthis"))
+    save(details(plain_text_description: "Watch\r\nthis"))
 
     assert_redirected_to edit_episode_url(episode)
-    assert_equal "Watch\nthis", episode.reload.youtube_config.description
+    assert_equal "Watch\nthis", episode.reload.plain_text_description
   end
 
   test "goes on following the episode where nothing was changed" do
     save(details, subtitle: "Changed")
 
     assert_equal "Changed", episode.reload.subtitle
-    assert_nil episode.youtube_config.description
+    assert_nil episode.plain_text_description
   end
 
   test "declares to youtube what the episode says of its content, or else its podcast" do
@@ -111,43 +105,43 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     save(details, description: "<p>New words</p>")
 
     assert_redirected_to edit_episode_url(episode)
-    assert_nil episode.reload.youtube_config.description
+    assert_nil episode.reload.plain_text_description
     assert_equal "New words", Youtube::Metadata.new(episode, feed).description
   end
 
   test "keeps a plain text description when the episode's own changes" do
-    episode.create_youtube_config!(description: "Watch this")
+    episode.update!(plain_text_description: "Watch this")
 
-    save(details(description: "Watch this").except(:offered_description), description: "<p>New words</p>")
+    save(details(plain_text_description: "Watch this").except(:offered_plain_text_description), description: "<p>New words</p>")
 
-    assert_equal "Watch this", episode.reload.youtube_config.description
+    assert_equal "Watch this", episode.reload.plain_text_description
     assert_equal "<p>New words</p>", episode.description
   end
 
   test "goes back to following the episode when the plain text description is cleared" do
-    episode.create_youtube_config!(description: "Watch this")
+    episode.update!(plain_text_description: "Watch this")
 
-    save(details(description: "").except(:offered_description))
+    save(details(plain_text_description: "").except(:offered_plain_text_description))
 
-    assert_nil episode.reload.youtube_config.description
+    assert_nil episode.reload.plain_text_description
   end
 
   test "shows what youtube would not accept" do
-    save(details(description: "1 < 2"))
+    save(details(plain_text_description: "1 < 2"))
 
     assert_response :unprocessable_entity
     assert_select "#plain-text-description-card.collapse.show .invalid-feedback", text: "Can't contain < or >"
-    assert_nil episode.reload.youtube_config
+    assert_nil episode.reload.plain_text_description
   end
 
   test "does not hold up the episode over a description youtube would refuse" do
     episode.update_column(:description, "<p>1 &lt; 2</p>")
 
-    save(details(description: "1 < 2", offered_description: "1 < 2"), subtitle: "Changed")
+    save(details(plain_text_description: "1 < 2", offered_plain_text_description: "1 < 2"), subtitle: "Changed")
 
     assert_redirected_to edit_episode_url(episode)
     assert_equal "Changed", episode.reload.subtitle
-    assert_nil episode.youtube_config.description
+    assert_nil episode.plain_text_description
   end
 
   test "opens the plain text description when youtube would refuse the episode's own" do
@@ -187,22 +181,22 @@ class EpisodesControllerYoutubeTest < ActionDispatch::IntegrationTest
     ApplicationController.stub_any_instance(:prx_auth_token, build(:read_only_user, account_id: 123)) do
       get edit_episode_url(episode)
       assert_response :success
-      assert_select "textarea[name='#{fields}[description]'][disabled]"
+      assert_select "textarea[name='episode[plain_text_description]'][disabled]"
 
-      save(details(description: "Watch this"))
+      save(details(plain_text_description: "Watch this"))
       assert_response :forbidden
     end
 
-    assert_nil episode.reload.youtube_config
+    assert_nil episode.reload.plain_text_description
   end
 
   test "takes nothing for youtube on an audio episode" do
     audio = create(:episode, podcast: podcast, published_at: nil, segment_count: 1)
 
-    patch episode_url(audio), params: {episode: {subtitle: "Changed", youtube_config_attributes: details(description: "Watch this")}}
+    patch episode_url(audio), params: {episode: {subtitle: "Changed"}.merge(details(plain_text_description: "Watch this"))}
 
     assert_equal "Changed", audio.reload.subtitle
-    assert_nil audio.youtube_config
+    assert_nil audio.plain_text_description
   end
 
   test "is only for podcasts with a youtube feed" do

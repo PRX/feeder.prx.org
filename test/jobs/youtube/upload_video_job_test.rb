@@ -364,7 +364,7 @@ describe Youtube::UploadVideoJob do
 
     it "uploads once the episode has a plain text description that youtube accepts" do
       episode.update_column(:description, "<p>1 &lt; 2</p>")
-      episode.create_youtube_config!(description: "1 is less than 2")
+      episode.update!(plain_text_description: "1 is less than 2")
       start = stub_start
       stub_finish
 

@@ -627,7 +627,7 @@ describe Youtube::Episode do
       assert_match(/has a < or >/, episode.reload.details_problem)
       assert episode.description_refused?
 
-      feeder_episode.create_youtube_config!(description: "1 is less than 2")
+      feeder_episode.update!(plain_text_description: "1 is less than 2")
 
       assert_nil episode.reload.details_problem
       refute episode.description_refused?

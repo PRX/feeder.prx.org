@@ -121,7 +121,7 @@ module Youtube
 
       candidates = upload_candidates
       feeder_episodes = (videos.map(&:episode) + candidates).uniq
-      ActiveRecord::Associations::Preloader.new(records: feeder_episodes, associations: %i[youtube_config ready_preview_image]).call
+      ActiveRecord::Associations::Preloader.new(records: feeder_episodes, associations: %i[ready_preview_image]).call
       ids = feeder_episodes.map(&:id)
       statuses = Youtube::EpisodeDeliveryStatus.latest(ids, channel_id: channel_id).index_by(&:episode_id)
       logs = Youtube::SyncLog.episodes.where(feeder_id: ids, external_show_id: channel_id).index_by(&:feeder_id)

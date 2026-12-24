@@ -31,6 +31,86 @@ describe EpisodeYoutube do
     end
   end
 
+  describe "#plain_text_description" do
+    let(:episode) { create(:episode, title: "The Title", description: "<p>Hello <b>there</b></p>") }
+
+    it "is not written to begin with" do
+      assert_nil episode.plain_text_description
+      assert_equal "Hello there", episode.default_plain_text_description
+    end
+
+    it "treats a blank one as not written" do
+      episode.plain_text_description = "\r\n"
+
+      assert_nil episode.plain_text_description
+    end
+
+    it "tidies what was written" do
+      episode.plain_text_description = "One\r\nTwo\n"
+
+      assert_equal "One\nTwo", episode.plain_text_description
+    end
+
+    it "counts it in bytes" do
+      episode.plain_text_description = "é" * 2500
+      assert episode.valid?
+
+      episode.plain_text_description = "é" * 2501
+      refute episode.valid?
+      assert_equal ["Too long - use 5,000 characters or fewer"], episode.errors[:plain_text_description]
+    end
+
+    it "refuses characters youtube does not accept" do
+      episode.plain_text_description = "a > b"
+
+      refute episode.valid?
+      assert_equal ["Can't contain < or >"], episode.errors[:plain_text_description]
+    end
+
+    it "does not keep one saved as the episode's own" do
+      episode.update!(plain_text_description: "Hello there\r\n")
+
+      assert_nil episode.reload.plain_text_description
+    end
+
+    it "keeps one that differs from the episode's" do
+      episode.update!(plain_text_description: "Hello")
+
+      assert_equal "Hello", episode.reload.plain_text_description
+    end
+
+    it "does not keep what a form only showed, when the episode's own description changes with it" do
+      episode.assign_attributes(description: "<p>New words</p>", plain_text_description: "Hello there\r\n", offered_plain_text_description: "Hello there")
+
+      assert episode.valid?
+      assert_nil episode.plain_text_description
+    end
+
+    it "does not hold up a save over one it was only shown" do
+      episode.assign_attributes(description: "<p>1 &lt; 2</p>", plain_text_description: "1 < 2", offered_plain_text_description: "1 < 2")
+
+      assert episode.valid?
+      assert_nil episode.plain_text_description
+    end
+
+    it "is left alone by a save that does not change it" do
+      episode.update_column(:plain_text_description, "Hello there")
+
+      episode.update!(subtitle: "Changed")
+
+      assert_equal "Hello there", episode.reload.plain_text_description
+    end
+
+    it "offers the description with the footer of the episode's youtube feed" do
+      feed = episode.feeds.first
+      feed.update!(episode_footer: "Support us")
+      create(:youtube_channel_feed_binding, feed: feed, credential: create(:youtube_credential, account_id: episode.podcast.account_id))
+      create(:youtube_config, feed: feed)
+
+      assert_equal "Hello there\n\nSupport us", episode.reload.default_plain_text_description
+    end
+  end
+
   describe "#youtube_episodes" do
     let(:podcast) { create(:podcast) }
     let(:feed) { podcast.default_feed }
