@@ -47,7 +47,6 @@ Rails.application.routes.draw do
     get "media_status", to: "episode_media#status"
     resource :apple_hls_status, only: :show, controller: :episode_apple_hls_statuses
     resource :youtube_status, only: [:show, :update], controller: :episode_youtube_statuses
-    resource :youtube_options, only: :show, controller: :episode_youtube_options
     resource :player, only: :show, controller: :episode_player
     resource :transcripts, only: [:show, :update], controller: :episode_transcripts
     resource :metrics, only: [:show], controller: :episode_metrics do

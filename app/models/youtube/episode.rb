@@ -203,23 +203,6 @@ module Youtube
       @metadata ||= Youtube::Metadata.new(feeder_episode, feed)
     end
 
-    # Who can see the video once it is live: the episode's own choice, or
-    # else its feed's
-    def live_privacy
-      feeder_episode.youtube_config&.privacy_status.presence || config.privacy_status
-    end
-
-    # The playlist chosen for the episode on this channel, or else its feed's
-    def playlist_id
-      feeder_episode.youtube_config&.playlist_id(channel_id) || binding.playlist_id.presence
-    end
-
-    # Not in a playlist yet, or in another than the one chosen now
-    def playlist_changed?
-      wanted = playlist_id
-      wanted.present? && (video.playlist_item_id.blank? || (video.playlist_id.present? && video.playlist_id != wanted))
-    end
-
     # The preview image uploaded for the episode, once it is processed.
     # With none, YouTube picks a frame of the video.
     def thumbnail
@@ -288,7 +271,7 @@ module Youtube
         work << :thumbnail if thumbnail_changed?
         work << :go_live unless published?
         work << :details if published? && details_changed?
-        work << :playlist if playlist_changed?
+        work << :playlist if binding.playlist_id.present? && video.playlist_item_id.blank?
         work
       elsif archived?
         []

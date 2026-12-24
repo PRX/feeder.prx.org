@@ -92,48 +92,6 @@ module EpisodesHelper
     youtube_ui_enabled?(episode.podcast_id) && (episode.medium_video? || episode.medium_passthru?) && episode.youtube_feeds.any?
   end
 
-  # Whether the episode goes to a YouTube channel, with options of its own
-  # to choose there
-  def episode_youtube_card?(episode)
-    episode_youtube_settings?(episode) && episode.youtube_feeds.any?
-  end
-
-  # blank follows the episode's feeds, whose own setting is named where they agree
-  def episode_youtube_inherit_option(values)
-    values = values.uniq
-    label = values.one? ? t("episodes.form_youtube.inherit_value", value: values.first.presence || t("episodes.form_youtube.none")) : t("episodes.form_youtube.inherit")
-
-    [label, ""]
-  end
-
-  def episode_youtube_privacy_options(episode)
-    labels = Youtube::Config::PRIVACY_STATUSES.index_with { |status| t("feeds.form_youtube_settings.privacy_status.#{status}") }
-    feeds = episode.youtube_feeds.map { |feed| labels[feed.youtube_config.privacy_status] }
-
-    [episode_youtube_inherit_option(feeds)] + labels.map { |status, label| [label, status] }
-  end
-
-  # The feeds' category is named once YouTube's are loaded
-  def episode_youtube_category_options(episode, config, categories)
-    titles = categories.to_h.invert
-    feeds = episode.youtube_feeds.map { |feed| feed.youtube_config.category_id.presence }
-    unnamed = feeds.any? && titles.empty?
-    inherit = unnamed ? [t("episodes.form_youtube.inherit"), ""] : episode_youtube_inherit_option(feeds.map { |id| titles[id] || id })
-
-    [inherit] + youtube_kept_options(categories.dup, [config.category_id_was, config.category_id])
-  end
-
-  # A channel's playlists, with the feed's own named
-  def episode_youtube_playlist_options(feed, config, playlists)
-    binding = feed.youtube_channel_feed_binding
-    choices = Array(playlists).map do |playlist|
-      [playlist.podcast ? t("feeds.form_youtube_settings.playlists.podcast", title: playlist.title) : playlist.title, playlist.id]
-    end
-    own = [config.playlist_ids_was.to_h[binding.channel_id], config.playlist_id(binding.channel_id)]
-
-    [episode_youtube_inherit_option([binding.playlist_title.presence || binding.playlist_id.presence])] + youtube_kept_options(choices, own)
-  end
-
   # Those details, there to fill in when the episode has none yet
   def episode_youtube_config(episode)
     episode.youtube_config || episode.build_youtube_config

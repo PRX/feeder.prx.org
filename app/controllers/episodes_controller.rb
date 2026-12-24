@@ -213,7 +213,7 @@ class EpisodesController < ApplicationController
   def youtube_params
     return {} unless @episode && helpers.episode_youtube_settings?(@episode)
 
-    {youtube_config_attributes: [:description, :offered_description, :privacy_status, :category_id, {playlist_ids: {}}]}
+    {youtube_config_attributes: %i[description offered_description]}
   end
 
   # released_at needs to be parsed in the selected zone

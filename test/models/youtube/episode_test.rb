@@ -514,45 +514,6 @@ describe Youtube::Episode do
       assert_empty Youtube::Episode.new(feeder_episode: feeder_episode, feed: feed).work
     end
 
-    it "has the playlist chosen for the episode on this channel over its feed's" do
-      binding.update!(playlist_id: "PL1")
-      assert_equal "PL1", episode.playlist_id
-
-      feeder_episode.create_youtube_config!(playlist_ids: {"UC9" => "PL9"})
-      assert_equal "PL1", Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).playlist_id
-
-      feeder_episode.youtube_config.update!(playlist_ids: {"UC1" => "PL2"})
-      assert_equal "PL2", Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).playlist_id
-    end
-
-    it "has a video to move when another playlist is chosen" do
-      binding.update!(playlist_id: "PL1")
-      video = create_video(playlist_item_id: "item1", playlist_id: "PL1")
-      assert_empty episode.work
-
-      feeder_episode.create_youtube_config!(playlist_ids: {"UC1" => "PL2"})
-      assert_equal [:playlist], Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).work
-
-      video.update!(playlist_id: "PL2")
-      assert_empty Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).work
-    end
-
-    it "leaves a video where it is when its playlist was not recorded" do
-      binding.update!(playlist_id: "PL1")
-      create_video(playlist_item_id: "item1")
-      feeder_episode.create_youtube_config!(playlist_ids: {"UC1" => "PL2"})
-
-      assert_empty Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).work
-    end
-
-    it "has the visibility chosen for the episode over its feed's" do
-      config.update!(privacy_status: "public")
-      assert_equal "public", episode.live_privacy
-
-      feeder_episode.create_youtube_config!(privacy_status: "unlisted")
-      assert_equal "unlisted", Youtube::Episode.new(feeder_episode: feeder_episode.reload, feed: feed).live_privacy
-    end
-
     it "has the feed's playlist to add a live video to" do
       binding.update!(playlist_id: "PL1")
       video = create_video

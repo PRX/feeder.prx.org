@@ -18,9 +18,6 @@
             <%= render "form_preview_image", episode: episode, form: form %>
           </div>
         <% end %>
-        <% if episode_youtube_card?(episode) %>
-          <%= render "form_youtube", episode: episode, form: form %>
-        <% end %>
         <div class="col-12 mb-4">
           <%= render "people/form_people", form: form %>
           <%= render "locations/form_locations", form: form %>

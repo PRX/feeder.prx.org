@@ -51,11 +51,6 @@ module Youtube
       !!episode.paid_product_placement_with_default
     end
 
-    # The category chosen for the episode's video, or else its feed's
-    def category_id
-      episode_config&.category_id.presence || config.category_id
-    end
-
     # YouTube's altered or synthetic content is their AI-generated content
     def contains_synthetic_media
       !!episode.ai_content_with_default
@@ -100,14 +95,14 @@ module Youtube
 
     # Changes when anything sent to YouTube does
     def digest
-      options = [category_id, made_for_kids, contains_synthetic_media, paid_product_placement]
+      options = [config.category_id, made_for_kids, contains_synthetic_media, paid_product_placement]
       Digest::SHA256.hexdigest([title, description, tags, options].to_json)
     end
 
     # The video resource sent with a new upload
     def insert_body(privacy_status:)
       {
-        snippet: {title: title, description: description, tags: tags, categoryId: category_id}.compact,
+        snippet: {title: title, description: description, tags: tags, categoryId: config.category_id}.compact,
         status: {
           privacyStatus: privacy_status,
           selfDeclaredMadeForKids: made_for_kids,
